@@ -122,11 +122,36 @@ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
 
 ### 驗收（自己演練一次）
 
-1. 在 `luanti-game-sg`（`sg-0842e796fe56feb87`）隨便加一條測試規則，再刪掉
-2. 約 5 分鐘內收到告警信（CloudTrail 送進 Logs 有延遲）
-3. 用 [`config/logs-insights-queries.md`](config/logs-insights-queries.md) 的 Q2 查得到自己
+> 不要動 R3 的遊戲安全群組 `luanti-game-sg`，改用自己建的測試安全群組，玩家不會斷線。
 
-截圖：`T18-01-trail.png`、`T18-02-metric-filter.png`、`T18-03-alarm.png`、`T18-04-alarm-email.png`、`T18-05-query-result.png`
+1. EC2 → 安全群組 → 建立安全群組：名稱 `luanti-r6-test-sg`，VPC 選 `vpc-068fe21c568dac22d`，不加任何規則，標籤 `Owner = R6`
+2. 編輯傳入規則 → 新增一條（例如自訂 TCP 9999，來源選我的 IP）→ 儲存，再把這條刪掉 → 儲存
+3. 約 5 分鐘內，`luanti-alarm-sg-change` 從「好」變成「警示中」（CloudTrail 送進 Logs 有延遲）
+4. 用 [`config/logs-insights-queries.md`](config/logs-insights-queries.md) 的 Q2 查得到自己、時間、`groupId`
+5. 刪掉 `luanti-r6-test-sg`
+
+### 通知（等 R5）
+
+R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後：CloudWatch → 警示 → `luanti-alarm-sg-change` → 動作 → 編輯 → 設定動作 → 新增通知，選 `luanti-alarms`。記得到信箱確認訂閱。
+
+### 目前進度
+
+- ✅ `luanti-trail` 已建立（雪梨，多區域，送進 `luanti-cloudtrail-log`，保留 1 週）
+- ✅ `luanti-sg-change-filter` → `Audit / SecurityGroupChanges`
+- ✅ `luanti-alarm-sg-change`（總和、1 分鐘、>= 1、遺失資料視為良好），狀態「好」
+- ✅ 演練（2026-12-21 23:58～00:00）：用 `luanti-r6-test-sg` 加、刪規則，約 2 分鐘告警變「警示中」；Logs Insights 查到 `CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`RevokeSecurityGroupIngress` 三筆，查得到是誰、幾點、哪個安全群組
+- ⬜ 刪掉 `luanti-r6-test-sg`
+- ⬜ 通知：等 R5 的 `luanti-alarms`
+
+### 怎麼判斷「是誰」
+
+`userIdentity.arn` 格式是 `arn:aws:sts::<帳號ID>:assumed-role/<角色名稱>/<工作階段名稱>`。
+
+- 我們自己登入主控台：角色是 `AccountFullAccessRole`，工作階段名稱是一串 ID，不是人名
+- 攻擊手切換事故角色進來：角色名稱會是**事故角色的名稱**，一眼就能分出是外部的人
+- 搭配 `sourceIPAddress` 和時間一起回報
+
+截圖：`evidence/T18-01` ～ `T18-20`
 
 ## T19 S3 資料事件（誰刪了備份）
 

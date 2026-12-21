@@ -15,7 +15,7 @@ fields @timestamp, @message
 
 ```
 fields @timestamp, eventName, userIdentity.arn, sourceIPAddress, requestParameters.groupId
-| filter eventSource = "ec2.amazonaws.com" and eventName like /SecurityGroup/
+| filter eventSource = "ec2.amazonaws.com" and eventName like /SecurityGroup/ and eventName not like /^Describe/
 | sort @timestamp desc
 | limit 20
 ```
