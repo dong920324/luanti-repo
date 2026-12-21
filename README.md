@@ -45,10 +45,10 @@
 | 任務 | 階段 | 內容 | 負責 | 狀態 | 證據 / 備註 |
 |---|---|---|---|---|---|
 | T01 | 開服準備 | EC2＋Docker 跑 Luanti，客戶端可連線 | R1 | 🟨 | 已部署；待 T06 開埠＋客戶端連線驗收 |
-| T02 | 開服準備 | 固定 IP（Elastic IP） | R2 | ✅ | EC2 停機再開後，玩家以原 IP 重新連線成功。[位址綁定截圖](r2-host/evidence/T02-01-elastic-ip.png) |
-| T03 | 開服準備 | User Data / 開機自動上線 | R2 | ✅ | Docker 已啟用，容器採用 `unless-stopped`。R2 確認重新開機後無須手動啟動容器。[檢查截圖](r2-host/evidence/T03-01-auto-start.png) |
-| T04 | 開服準備 | 加密硬碟 | R2 | ✅ | 20 GiB gp3 已加密，容器資料掛載至 `/opt/luanti/data`。[磁碟與掛載截圖](r2-host/evidence/T04-01-ebs-encryption.png) |
-| T05 | 開服準備 | 資源標籤 | R2 | ⬜ | 未完成。EC2、EBS 已設定 `Name` 和 `Project=luanti-game`，等待 R4 建立 S3 儲存貯體後補齊標籤。[標籤截圖](r2-host/evidence/T05-01-resource-tags.png) |
+| T02 | 開服準備 | 固定 IP（Elastic IP） | R2 | ⬜ | |
+| T03 | 開服準備 | User Data / 開機自動上線 | R2 | ⬜ | |
+| T04 | 開服準備 | 加密硬碟 | R2 | ⬜ | |
+| T05 | 開服準備 | 資源標籤 | R2 | ⬜ | |
 | T06 | 開服準備 | 安全群組規則 | R3 | ⬜ | |
 | T07～T11 | 備份 | S3 備份與還原 | R4 | ⬜ | |
 | T12～T15 | 監控 | CloudWatch 監控告警 | R5 | ⬜ | |
@@ -73,7 +73,7 @@
 | 硬碟 | 20 GiB EBS `gp3`（已加密） |
 | VPC | `vpc-068fe21c568dac22d` |
 | 私網 IP | `172.31.47.214` |
-| 公網 IP | `13.55.*.*`（已綁定固定 IP）。完整位址請至 EC2 → 執行個體 → `luanti-server` →「彈性 IP」欄查詢。 |
+| 公網 IP | 待 R2 綁定 Elastic IP（T02）後更新 |
 | IAM Role | `luanti-ec2-role`（`AmazonSSMManagedInstanceCore`） |
 | 管理連線 | SSM Session Manager（**未開 SSH 22**） |
 | 安全群組 | `luanti-sg`（傳入規則由 R3 設定，T06） |
@@ -102,7 +102,7 @@ ls -la /opt/luanti/data/.minetest/worlds/world # 確認世界存檔存在
 ### 玩家連線方式
 
 1. 安裝 Luanti 5.18.x 客戶端：<https://www.luanti.org/downloads/>
-2. 「加入遊戲」→ 位址填組內公告的 Elastic IP → 連接埠 `30000`
+2. 「加入遊戲」→ 位址填公網 IP（T02 完成後公告）→ 連接埠 `30000`
 3. 自訂名稱與密碼 → 連線
 
 ---
@@ -129,5 +129,3 @@ ls -la /opt/luanti/data/.minetest/worlds/world # 確認世界存檔存在
 ```
 
 > 🔒 本倉庫為 **Public**：請勿上傳 AWS Access Key、密碼、帳號 ID、帳單明細等敏感資訊；截圖上傳前請遮蔽帳號 ID 與 Email。
-
-<!-- 24in -->
