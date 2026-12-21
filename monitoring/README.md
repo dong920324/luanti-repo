@@ -32,3 +32,9 @@
 ## 安全與費用
 先確認 AWS 可用免費額度與區域費率；可能收費的部署須先得同意。只採集必要資料，不改共用資源、不覆蓋 R6 的 logs、不自行停共用主機；壓力測試與停機測試只在組長和老師授權後執行。任何模板含佔位符都不得部署。所有指標及告警尚未驗收；保留真實證據。
 GitHub 僅更新 r5-monitoring，組長合併 main。
+
+## 2026-12-22 驗證補記
+- 四份 JSON／JSON template 皆通過本機 JSON parser。
+- 更新的 preflight.sh 原始內容經授權 EC2 的 bash -n 以 stdin 驗證，BASH_SYNTAX_EXIT=0；沒有執行腳本或寫入主機。
+- Prometheus YAML template 以主機既有 PyYAML safe_load 從 stdin 解析成功，並用 assert 驗證 selector；本機埠仍為佔位符，尚未通過 Prometheus/Agent schema 或實際 scrape 驗收。
+- 兩次 SSM 會話均已退出並確認 terminated。未新增 AWS 資源。

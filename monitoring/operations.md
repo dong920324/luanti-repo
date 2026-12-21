@@ -118,3 +118,9 @@ git log --oneline -5
 - T14/T15 alarms.json.template 為離線候選，不做 API；先等健康連續資料。80% 不是老師確認值，缺值時記憶體告警不觸發；心跳 missing=breaching 能發現停止回報但也可能是 Agent/網路故障，實際延遲待正式驗收。
 - 本次未建立 AWS 資源、未修改配置；已知費用可能包括現有 EC2、EBS、EIP、logs 等。免費用量及 Sydney 最終費率未核實，正式部署前確認。
 - Git 只在現有 r5-monitoring 上提交經過檢查的非敏感設定；不提交私下紀錄、實際帳號/收件資料或未遮蔽截圖，不推 main。
+
+## 2026-12-22 驗證補記
+- 四份 JSON／JSON template 皆通過本機 JSON parser。
+- 更新的 preflight.sh 原始內容經授權 EC2 的 bash -n 以 stdin 驗證，BASH_SYNTAX_EXIT=0；沒有執行腳本或寫入主機。
+- Prometheus YAML template 以主機既有 PyYAML safe_load 從 stdin 解析成功，並用 assert 驗證 selector；本機埠仍為佔位符，尚未通過 Prometheus/Agent schema 或實際 scrape 驗收。
+- 兩次 SSM 會話均已退出並確認 terminated。未新增 AWS 資源。
