@@ -1,0 +1,158 @@
+# R6｜T16～T19 紀錄稽核
+
+> 負責：R6 紀錄稽核工程師 04_李冠融．區域：雪梨 `ap-southeast-2`．主機：`luanti-server`（`i-0e20a6ad26072e203`）
+
+## 任務要求
+
+| 任務 | 要做的事 | 驗收方式 |
+|---|---|---|
+| T16 | 用 agent 把伺服器 log 收進 CloudWatch Logs | Logs 看得到玩家進出紀錄 |
+| T17 | 把「玩家加入」轉成指標 | 有人加入，指標數字就增加 |
+| T18 | CloudTrail 送進 Logs，篩選安全群組變更並告警 | 改安全群組時告警會響，查得到是誰、幾點 |
+| T19 | 開 S3 資料事件 | 查得出刪除者和時間 |
+
+## 資源清單
+
+| 資源 | 名稱 | 用途 |
+|---|---|---|
+| 日誌群組 | `luanti-server-log` | 遊戲伺服器 log（T16） |
+| 指標 | `Luanti / PlayerJoins` | 玩家加入次數（T17，給 R5 儀表板） |
+| 追蹤 | `luanti-trail` | CloudTrail 追蹤（T18、T19） |
+| 日誌群組 | `luanti-cloudtrail-log` | CloudTrail 紀錄 |
+| 指標 | `Audit / SecurityGroupChanges` | 安全群組變更次數（T18） |
+| 告警 | `luanti-alarm-sg-change` | 安全群組被改就寄信（T18） |
+
+## 需要其他角色配合
+
+| 項目 | 負責 | 狀態 |
+|---|---|---|
+| `luanti-ec2-role` 加掛 `CloudWatchAgentServerPolicy` | R4 | ⬜ 已開 Issue |
+| 備份桶名稱（T19 要用） | R4 | ⬜ |
+| SNS 通知主題名稱（告警要用） | R5 | ⬜ |
+| agent 設定順序：R5 先 `fetch-config`，R6 再 `append-config` | R5、R6 | ⬜ |
+
+---
+
+## T16 伺服器 log 收進 CloudWatch Logs
+
+Luanti 跑在 Docker 裡，log 走容器標準輸出（`docker logs`），Docker 會存成 `/var/lib/docker/containers/<容器ID>/<容器ID>-json.log`。agent 直接收這個檔，不用改 R2 的容器。
+
+1. EC2 → 選 `luanti-server` → **連線** → **SSM Session Manager** → **連線**
+2. 安裝 agent（R5 裝過就跳過）：
+
+```bash
+sudo dnf install -y amazon-cloudwatch-agent
+```
+
+3. 把 [`config/cloudwatch-agent-logs.json`](config/cloudwatch-agent-logs.json) 的內容存到主機：
+
+```bash
+sudo vi /opt/aws/amazon-cloudwatch-agent/etc/r6-logs.json
+```
+
+4. 附加到 agent 設定並重啟（用 `append-config`，不會蓋掉 R5 的指標設定）：
+
+```bash
+sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a append-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/r6-logs.json
+sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
+```
+
+5. 狀態是 `running` 後，請一位同學連進遊戲再離開
+6. CloudWatch → 日誌群組 → `luanti-server-log` → 搜尋 `joins game`，看得到紀錄即通過
+
+> ⚠️ R5 之後如果重跑 `fetch-config`，會蓋掉這份設定，要再跑一次第 4 步。
+
+截圖：`T16-01-agent-running.png`、`T16-02-log-group.png`、`T16-03-joins-game.png`
+
+## T17 玩家加入轉成指標
+
+1. 日誌群組 `luanti-server-log` → **指標篩選條件** → **建立指標篩選條件**
+2. 篩選模式：`"joins game"`（含雙引號），用現有紀錄測試，找得到筆數
+3. 命名空間 `Luanti`、指標名稱 `PlayerJoins`、指標值 `1`、預設值 `0`
+4. 建好後通知 R5 加進儀表板（T13）
+5. 再請同學連進來一次，指標數字增加即通過
+
+截圖：`T17-01-metric-filter.png`、`T17-02-metric-graph.png`
+
+## T18 CloudTrail 送進 Logs，安全群組變更告警
+
+### 建追蹤（主控台實測過的步驟）
+
+> ⚠️ 不要用 CloudTrail「儀表板」上的建立按鈕，它會開「快速建立線索」，那個頁面**沒有 CloudWatch Logs 選項**。
+
+1. CloudTrail → 按左上角側欄圖示打開選單 → **線索** → 右上角 **建立線索**
+2. 確認左邊有「步驟 1～3」，才是完整流程
+
+**步驟 1：選擇線索屬性**
+
+| 欄位 | 填法 |
+|---|---|
+| 線索名稱 | `luanti-trail` |
+| 為組織中的所有帳戶啟用 | 灰色不能勾，不用管 |
+| 儲存位置 | 建立新的 S3 儲存貯體 |
+| 線索日誌儲存貯體和資料夾 | 用預設名稱（`aws-cloudtrail-logs-<帳號ID>-<亂碼>`） |
+| 日誌檔案 SSE-KMS 加密 | **取消勾選**（預設是勾的，勾著要多建 KMS 金鑰、多收費） |
+| 日誌檔案驗證 | 維持預設勾選 |
+| SNS 通知交付 | 不勾 |
+| CloudWatch Logs | **勾「已啟用」** |
+| 日誌群組 | 全新，名稱 `luanti-cloudtrail-log` |
+| IAM 角色 | 全新，角色名稱 `luanti-cloudtrail-role` |
+| 標籤 | 暖身標籤＋`Owner` = `R6` |
+
+**步驟 2：選擇日誌事件**
+
+- 事件類型只勾 **管理事件**；資料事件、Insights 事件、網路活動事件都不勾
+- API 活動的**讀取**和**寫入**都勾，兩個「排除」不勾（管理事件第一個複本免費）
+- 資料事件先不勾，T19 拿到備份桶名稱再回來設
+
+**步驟 3：檢閱和建立** → 確認後按 **建立線索**
+
+3. 建好後等幾分鐘，CloudWatch → 日誌群組 → `luanti-cloudtrail-log` 開始有紀錄
+
+> 🔒 這幾頁的截圖都會出現 12 碼帳號 ID（儲存貯體名稱裡），上傳前要遮掉。
+
+### 篩選器＋告警
+
+1. 日誌群組 `luanti-cloudtrail-log` → **建立指標篩選條件**
+2. 篩選模式貼上 [`config/sg-change-metric-filter.txt`](config/sg-change-metric-filter.txt)
+3. 命名空間 `Audit`、指標名稱 `SecurityGroupChanges`、值 `1`、預設值 `0`
+4. 勾選篩選條件 → **建立警示**：統計**總和**、期間 **1 分鐘**、條件**大於等於 1**
+5. 通知主題選 R5 的 SNS 主題，警示名稱 `luanti-alarm-sg-change`
+
+### 驗收（自己演練一次）
+
+1. 在 `luanti-game-sg`（`sg-0842e796fe56feb87`）隨便加一條測試規則，再刪掉
+2. 約 5 分鐘內收到告警信（CloudTrail 送進 Logs 有延遲）
+3. 用 [`config/logs-insights-queries.md`](config/logs-insights-queries.md) 的 Q2 查得到自己
+
+截圖：`T18-01-trail.png`、`T18-02-metric-filter.png`、`T18-03-alarm.png`、`T18-04-alarm-email.png`、`T18-05-query-result.png`
+
+## T19 S3 資料事件（誰刪了備份）
+
+只記錄備份桶的刪除動作，避免主機每次備份上傳都被記錄（吵又花錢）。
+
+1. CloudTrail → `luanti-trail` → **資料事件** → **編輯** → 加入資料事件類型 **S3**
+2. 用進階事件選擇器，條件照 [`config/s3-data-event-selector.json`](config/s3-data-event-selector.json)：
+   - 資源類型 `AWS::S3::Object`
+   - `resources.ARN` 開頭 `arn:aws:s3:::<備份桶名稱>/`
+   - `eventName` 等於 `DeleteObject`、`DeleteObjects`
+3. 驗收：上傳一個測試檔到備份桶再刪掉，用 Q3 查得到自己
+
+> ⚠️ 資料事件**不會**出現在 CloudTrail 的「事件歷史記錄」，只能到 `luanti-cloudtrail-log` 用 Logs Insights 查。
+
+截圖：`T19-01-data-event.png`、`T19-02-query-result.png`
+
+---
+
+## 收尾（下課前）
+
+- [ ] 關掉 `luanti-trail` 的 S3 資料事件，或停止記錄這個追蹤
+- [ ] 確認截圖已遮掉帳號 ID、Email
+
+## 驗收結果
+
+- ⬜ T16 log 收進 `luanti-server-log`
+- ⬜ T17 `PlayerJoins` 指標會增加
+- ⬜ T18 改安全群組會告警、查得到是誰
+- ⬜ T19 查得到刪除者與時間
