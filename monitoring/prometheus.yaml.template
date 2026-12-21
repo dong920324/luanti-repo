@@ -1,0 +1,13 @@
+# 範本：先確認 R2 的容器能提供真實內建指標、只映射到 host loopback。
+# __LOCAL_PORT__ 必須更換成實際本機連接埠。
+global:
+  scrape_interval: 1m
+  scrape_timeout: 10s
+scrape_configs:
+  - job_name: luanti
+    static_configs:
+      - targets: ['127.0.0.1:__LOCAL_PORT__']
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: '^__PLAYER_METRIC__$'
+        action: keep
