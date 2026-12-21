@@ -1,0 +1,48 @@
+[
+  {
+    "AlarmName": "luanti-server-heartbeat",
+    "AlarmDescription": "Candidate: missing continuous memory heartbeat can indicate host, agent or network outage. Notification only.",
+    "Namespace": "CWAgent",
+    "MetricName": "mem_used_percent",
+    "Dimensions": [
+      {
+        "Name": "InstanceId",
+        "Value": "__INSTANCE_ID__"
+      }
+    ],
+    "Statistic": "Average",
+    "Period": 60,
+    "EvaluationPeriods": 2,
+    "DatapointsToAlarm": 2,
+    "ActionsEnabled": true,
+    "AlarmActions": [
+      "__SNS_TOPIC_ARN__"
+    ],
+    "Threshold": 100,
+    "ComparisonOperator": "GreaterThanThreshold",
+    "TreatMissingData": "breaching"
+  },
+  {
+    "AlarmName": "luanti-memory-high",
+    "AlarmDescription": "Candidate 80% threshold; confirm baseline and instructor approval. Notification only.",
+    "Namespace": "CWAgent",
+    "MetricName": "mem_used_percent",
+    "Dimensions": [
+      {
+        "Name": "InstanceId",
+        "Value": "__INSTANCE_ID__"
+      }
+    ],
+    "Statistic": "Average",
+    "Period": 60,
+    "EvaluationPeriods": 2,
+    "DatapointsToAlarm": 2,
+    "ActionsEnabled": true,
+    "AlarmActions": [
+      "__SNS_TOPIC_ARN__"
+    ],
+    "Threshold": 80,
+    "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+    "TreatMissingData": "notBreaching"
+  }
+]

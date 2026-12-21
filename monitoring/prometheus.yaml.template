@@ -1,5 +1,5 @@
-# 範本：先確認 R2 的容器能提供真實內建指標、只映射到 host loopback。
-# __LOCAL_PORT__ 必須更換成實際本機連接埠。
+# Verified: the metric exists in the Luanti container; host loopback is NOT yet reachable.
+# Confirm a host-only relay with R2 before replacing __LOCAL_PORT__. Do not publish TCP publicly.
 global:
   scrape_interval: 1m
   scrape_timeout: 10s
@@ -9,5 +9,5 @@ scrape_configs:
       - targets: ['127.0.0.1:__LOCAL_PORT__']
     metric_relabel_configs:
       - source_labels: [__name__]
-        regex: '^__PLAYER_METRIC__$'
+        regex: '^minetest_core_player_number$'
         action: keep

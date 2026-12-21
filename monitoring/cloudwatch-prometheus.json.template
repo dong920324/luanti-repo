@@ -8,7 +8,7 @@
           "metric_declaration_dedup": true,
           "metric_namespace": "Luanti/Monitoring",
           "metric_unit": {
-            "__PLAYER_METRIC__": "Count"
+            "minetest_core_player_number": "Count"
           },
           "metric_declaration": [
             {
@@ -23,7 +23,7 @@
                 ]
               ],
               "metric_selectors": [
-                "^__PLAYER_METRIC__$"
+                "^minetest_core_player_number$"
               ]
             }
           ]

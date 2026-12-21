@@ -106,3 +106,15 @@ git log --oneline -5
 - AWS 官方主機與 Prometheus 配置範例支持目前採用的欄位結構；尚缺實際 Agent 版本、環境和完整合併配置驗證。Linux 檢查腳本只讀取資訊，尚無法執行 bash -n；WSL 未安裝，現有 Git Bash 執行受限。YAML parser 缺少，不安裝新工具、不偽造驗證結果。
 - 在授權 Linux 環境可先 `bash -n preflight.sh`；若 R2 已有 promtool，對替換全部真實值後的 prometheus.yaml 執行 `promtool check config prometheus.yaml`。若沒有工具，協調 R2/老師使用現有可信工具驗證；勿把未驗證模板部署。Agent 完整配置以實際 Agent status、驗證資訊與 Metrics 數據驗收。
 - GitHub 已確認遠端分支包含一份 README，命令列 DNS 受限。其餘五份本機草案等待允許上傳，不自行改 main。
+
+## 10. 實機唯讀更新（2026-12-22 台灣時間；優先於舊規劃）
+
+- SSM 已成功進入、完成檢查並 exit，會話已終止；沒有停止主機。會話 CloudWatch/S3 記錄及 KMS 加密均未啟用。
+- 世界目錄是根掛載點 /，XFS；確認維持 cloudwatch-host.json 中 disk.resources = ["/"]。
+- Agent RPM 不存在、服務 inactive。取得部署費用及共用變更許可後，與 R6 共用一份合併設定，不重複安裝、不覆蓋日志。
+- 容器內部 HTTP 127.0.0.1:30000/metrics 回傳 minetest_core_player_number gauge。TCP 沒有 published port；R2 必須協調容器內 loopback 到 host-only relay 的可行方式，單純映射 container port 未必能到達容器內 loopback。不可公開 TCP metrics。
+- EC2 IAM role 的附加/內嵌政策唯讀查詢為 AccessDenied；由 R4/R1 有權管理者確認 CloudWatchAgentServerPolicy 或等效最小權限，無法從 IAM list 拒絕推斷 PutMetricData 權限。禁止為測試而發布付費指標。
+- T13 dashboard.json.template：所有 __...__ 填入確認值，disk 維度以 CloudWatch Metrics 為準。R6 的 join metric 若包含維度，必須把實際 name/value 對附在 metrics array。不得以在線 gauge 替代累計加入次數。
+- T14/T15 alarms.json.template 為離線候選，不做 API；先等健康連續資料。80% 不是老師確認值，缺值時記憶體告警不觸發；心跳 missing=breaching 能發現停止回報但也可能是 Agent/網路故障，實際延遲待正式驗收。
+- 本次未建立 AWS 資源、未修改配置；已知費用可能包括現有 EC2、EBS、EIP、logs 等。免費用量及 Sydney 最終費率未核實，正式部署前確認。
+- Git 只在現有 r5-monitoring 上提交經過檢查的非敏感設定；不提交私下紀錄、實際帳號/收件資料或未遮蔽截圖，不推 main。

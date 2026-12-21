@@ -1,43 +1,34 @@
-# Luanti 維運賽｜R5 監控工程師準備文件
+# Luanti 維運賽｜R5 監控工程師
 
-狀態：準備草案，尚未部署、未通過實機驗收。日期：2026-12-21。
-適用於七人組，R5 與 R6 分開。
+更新：2026-12-22（台灣時間）。**唯讀實機檢查完成，尚未部署／驗收。**
 
-## 實際題目與驗收
+## 任務與實際進度
 
-| 任務 | 要做的事 | 驗收 |
+| 任務 | 老師要求 | 現況 |
 |---|---|---|
-| T12 | CloudWatch Agent 收集記憶體、硬碟及 Luanti 內建在線人數 | CloudWatch 實際顯示三種指標 |
-| T13 | Dashboard 顯示在線人數、CPU、記憶體、硬碟、玩家加入次數 | 老師開儀表板可辨識五種數據 |
-| T14 | 停擺告警加 SNS 寄信給全組 | 停止主機後幾分鐘內實際收到信 |
-| T15 | 記憶體使用率告警 | 老師授權的記憶體演練使告警響起 |
+| T12 | Agent 收集記憶體、硬碟、在線人數 | SSM 實測完成；Agent 未安裝；已驗證世界存檔位於根檔案系統及真實玩家 gauge；尚未發布 CloudWatch |
+| T13 | Dashboard 五項：在線、CPU、記憶體、硬碟、加入次數 | 離線 JSON 模板已準備；待實際 CloudWatch 維度／R6 加入指標 |
+| T14 | 停擺告警及 SNS 通知全組 | 候選心跳告警模板；未建立 SNS 或 Alarm，未停機測試 |
+| T15 | 記憶體告警 | 80% 為候選門檻，須觀察基線及取得授權；未部署、未壓測 |
 
-## 開始前的交接
+## 已知環境與部署阻礙（不公開帳號、IP、SNS 信箱）
 
-- R1：確認同組 AWS Region、組員代號、告警命名規則、七位組員收信信箱（私下提供）、預算；事故時 R5 回報給 R1。
-- R2：確認 EC2 Instance ID、Linux 發行版/架構、指定 Luanti 容器版本、容器名稱、掛載點（尤其世界存檔所在的主機檔案系統）、內建 metrics 端點與真實在線人數 metric 名稱；協調容器環境設定，不自行改容器。
-- R3：依 T06 使用 SSM Session Manager，不另開 SSH；確認 metrics 只需主機本機可存取，外部安全群組原則只有 UDP 30000。
-- R4：確認現有 EC2 instance role 與備份桶權限；與 R2、R6 協調增加必要監控權限，不能覆蓋備份或 SSM 政策。
-- R6：共同使用一個 Agent，保留其 log 收集；提供 T17 玩家加入次數的 Namespace、MetricName、Dimensions、單位，Dashboard 統計用 Sum。加入次數不是在線人數。
-- R7：競賽期間僅依老師授權演練，不自行演練。
+- Sydney，Amazon Linux 2023，現有 Luanti Docker 容器、UDP 遊戲端口。
+- SSM Agent 在線；已完成唯讀會話並正常退出。S3/CloudWatch 會話日誌未啟用。
+- 世界目錄的實際 filesystem mount 為 `/`，CloudWatch 主機設定已符合。
+- 容器內 HTTP `127.0.0.1:30000/metrics` 可回傳 `minetest_core_player_number` gauge；TCP 沒有對宿主機發布，不能直接把容器內地址當成宿主機 scrape target。
+- EC2 role 已附掛；主機角色的 IAM ListAttachedRolePolicies / ListRolePolicies 實測 AccessDenied。這不證明 CloudWatch 寫入被拒，仍需由權限管理者確認。未嘗試 PutMetricData。
+- R2：協調宿主機可讀且僅限本機的 relay/映射方案；不對外開放 metrics，也不擅自重建容器。
+- R6：確認既有／計畫中的 logs 配置及 T17 加入次數 Namespace、MetricName、Dimensions、Unit；共享同一 Agent。R4／R1 按需確認監控權限與費用、SNS 通知收件人。
 
-## 本目錄（草案）
+## 監控檔案
+- `cloudwatch-host.json`：60 秒主機記憶體、根磁碟；不新增高頻監控。
+- `cloudwatch-prometheus.json.template`、`prometheus.yaml.template`：已填實測在線 gauge 名稱。保留尚未確認的 host-only port 和 logs group。
+- `preflight.sh`：唯讀檢查腳本；只執行於授權主機。
+- `dashboard.json.template`：五個 metric widget，CPU 300 秒，其他 60 秒。替換所有佔位符；R6 維度和 disk 維度須按實際 ListMetrics 調整（包含是否存在 device、fstype、path 等）。
+- `alarms.json.template`：兩個候選 PutMetricAlarm 參數物件（陣列，不能直接當作單一 CLI 請求）。只有通知，不能停止或重啟主機；先確認門檻、SNS、指標完整維度、費用及授權。
+- `operations.md`：部署與驗收手冊；以末段 12/22 更新優先。
 
-- cloudwatch-host.json：T12 主機記憶體/磁碟設定草案，預設只有根目錄，應換成實際存檔掛載點。
-- prometheus.yaml.template / cloudwatch-prometheus.json.template：只抓 Luanti 真實在線人數的待填模板，採 Agent 的 Prometheus EMF 方式供一般 CloudWatch Metrics 使用；確認 Agent 版本、映像支援 Prometheus、端點及 metric 後才可合併。不支援時請老師確認替代方式，不改官方遊戲程式。
-- preflight.sh：只讀主機環境檢查，等 R2 就緒、組長允許後透過 SSM 執行。
-- operations.md：實作、告警、驗收、Git 交接步驟。
-
-## Git 協作
-
-已建立 r5-monitoring 分支。此目錄只存 R5 監控草案，請勿直接部署；不提交教師原檔、信箱、帳號資訊或憑證。待實際驗證後取得確認再提出 PR，由小組審查，不自行合併 main。
-
-
-## 進度紀錄（2026-12-21）
-
-- 監控目錄六份檔案已提交；兩份 JSON 可解析，模板佔位符與指標選擇已完成離線交叉檢查。
-- YAML 正式 parser、Bash 語法及 AWS Agent 實機驗證仍待完成，不可直接部署。
-- 已收到小組環境交接；需在 AWS 正確帳號及區域核對實際主機、SSM、Agent 和 IAM。
-- T12～T15：待實機檢查、成本確認及驗收，目前未宣告完成。
-- 不建立重複資源；新增費用須先批准。與 R6 協調共用 Agent，課後由組長協調清理。
-- 此分支不自行合併 main。
+## 安全與費用
+先確認 AWS 可用免費額度與區域費率；可能收費的部署須先得同意。只採集必要資料，不改共用資源、不覆蓋 R6 的 logs、不自行停共用主機；壓力測試與停機測試只在組長和老師授權後執行。任何模板含佔位符都不得部署。所有指標及告警尚未驗收；保留真實證據。
+GitHub 僅更新 r5-monitoring，組長合併 main。

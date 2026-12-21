@@ -1,0 +1,122 @@
+{
+  "start": "-PT3H",
+  "periodOverride": "inherit",
+  "widgets": [
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "Online players",
+        "view": "timeSeries",
+        "region": "ap-southeast-2",
+        "period": 60,
+        "stat": "Average",
+        "metrics": [
+          [
+            "Luanti/Monitoring",
+            "minetest_core_player_number",
+            "job",
+            "luanti",
+            "instance",
+            "__SCRAPE_INSTANCE__"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 0,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "CPU utilization (%)",
+        "view": "timeSeries",
+        "region": "ap-southeast-2",
+        "period": 300,
+        "stat": "Average",
+        "metrics": [
+          [
+            "AWS/EC2",
+            "CPUUtilization",
+            "InstanceId",
+            "__INSTANCE_ID__"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 6,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "Memory utilization (%)",
+        "view": "timeSeries",
+        "region": "ap-southeast-2",
+        "period": 60,
+        "stat": "Average",
+        "metrics": [
+          [
+            "CWAgent",
+            "mem_used_percent",
+            "InstanceId",
+            "__INSTANCE_ID__"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 6,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "World filesystem utilization (%)",
+        "view": "timeSeries",
+        "region": "ap-southeast-2",
+        "period": 60,
+        "stat": "Average",
+        "metrics": [
+          [
+            "CWAgent",
+            "disk_used_percent",
+            "InstanceId",
+            "__INSTANCE_ID__",
+            "path",
+            "/",
+            "device",
+            "__DISK_DEVICE__",
+            "fstype",
+            "__DISK_FSTYPE__"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 12,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "Player joins (R6; verify dimensions)",
+        "view": "timeSeries",
+        "region": "ap-southeast-2",
+        "period": 60,
+        "stat": "Sum",
+        "metrics": [
+          [
+            "__JOIN_NAMESPACE__",
+            "__JOIN_METRIC__"
+          ]
+        ]
+      }
+    }
+  ]
+}
