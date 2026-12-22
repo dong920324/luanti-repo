@@ -33,6 +33,6 @@ sudo docker inspect -f '{{range .Mounts}}{{println .Source "->" .Destination}}{{
 - ✅ 已完成。主機已連接 20 GiB 的 gp3 磁碟區，EBS 加密已啟用。
 - ✅ 主機的 `/opt/luanti/data` 已掛載至容器的 `/var/lib/minetest`。遊戲、模組與設定目錄也分別掛載。
 
-[查看 EBS 加密與容器掛載截圖](https://github.com/dong920324/luanti-repo/blob/67d2b635fd4db13a6ec3ae1bcdfdcce8643f814a/r2-host/evidence/T04-01-ebs-encryption.png)
+[查看 EBS 加密與容器掛載截圖](evidence/T04-01-ebs-encryption.png)
 
 <!-- 24in -->
