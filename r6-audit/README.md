@@ -8,7 +8,7 @@
 |---|---|---|
 | T16 | ✅ 完成 | 伺服器 log 進 `luanti-server-log`，查得到玩家進出 |
 | T17 | ✅ 完成 | `Luanti / PlayerJoins` 會隨玩家加入增加，已可給 R5 儀表板用 |
-| T18 | ✅ 完成 | 告警演練約 2 分鐘觸發、查得到是誰；通知已接 `luanti-alarms`，待 R5 處理 Email 訂閱後補一次收信測試 |
+| T18 | ✅ 完成 | 告警演練約 2 分鐘觸發、查得到是誰；2026-12-22 14:25 全組收到 `luanti-alarms` 告警信 |
 | T19 | ✅ 完成 | 查得到誰、幾點刪了備份桶的檔案 |
 
 ## 任務要求
@@ -39,7 +39,7 @@
 | 備份桶名稱（T19 要用） | R4 | ✅ `luanti-world-backup-r4-20261222` |
 | SNS 通知主題名稱（告警要用） | R5 | ✅ `luanti-alarms`（訂閱待 R5 處理） |
 | agent 設定順序：R5 先 `fetch-config`，R6 再 `append-config` | R5、R6 | ✅ 兩份設定並存 |
-| `luanti-alarms` Email 訂閱 | R5 | ⏳ |
+| `luanti-alarms` Email 訂閱 | R5 | ✅ 全組 7 人已確認 |
 
 ---
 
@@ -211,7 +211,7 @@ EOF
 - ✅ 演練（2026-12-21 23:58～00:00）：用 `luanti-r6-test-sg` 加、刪規則，約 2 分鐘告警變「警示中」；Logs Insights 查到 `CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`RevokeSecurityGroupIngress` 三筆，查得到是誰、幾點、哪個安全群組
 - ✅ 已刪掉 `luanti-r6-test-sg`
 - ✅ 通知：2026-12-22 已在 `luanti-alarm-sg-change` 加上「警示中 → `luanti-alarms`」
-- ⏳ `luanti-alarms` 目前沒有訂閱者，Email 訂閱由 R5 統一處理；訂閱確認後再演練一次，確認收得到告警信
+- ✅ 收信測試（2026-12-22 14:25）：全組 7 人訂閱確認後，用 `luanti-r6-test-sg` 再演練一次，收到 `ALARM: "luanti-alarm-sg-change" in Asia Pacific (Sydney)`（OK → ALARM，2 個資料點）
 
 ### 怎麼判斷「是誰」
 
@@ -221,7 +221,7 @@ EOF
 - 攻擊手切換事故角色進來：角色名稱會是**事故角色的名稱**，一眼就能分出是外部的人
 - 搭配 `sourceIPAddress` 和時間一起回報
 
-截圖：`evidence/T18-01` ～ `T18-22`
+截圖：`evidence/T18-01` ～ `T18-23`
 
 ## T19 S3 資料事件（誰刪了備份）
 
@@ -258,5 +258,5 @@ EOF
 
 - ✅ T16 log 收進 `luanti-server-log`（2026-12-22 11:56 用 `r6test` 連線驗證，查得到 joins / leaves game）
 - ✅ T17 `PlayerJoins` 指標會增加（2026-12-22 12:51 連線後，指標在 04:51 UTC 出現 1）
-- ✅ T18 改安全群組會告警、查得到是誰（收信測試待 R5 處理訂閱）
+- ✅ T18 改安全群組會告警、寄信給全組、查得到是誰
 - ✅ T19 查得到刪除者與時間
