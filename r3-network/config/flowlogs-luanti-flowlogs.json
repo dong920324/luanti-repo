@@ -1,0 +1,11 @@
+{
+  "FlowLogName": "luanti-flowlogs",
+  "ResourceId": "vpc-068fe21c568dac22d",
+  "TrafficType": "ALL",
+  "MaxAggregationInterval": 60,
+  "LogDestinationType": "cloud-watch-logs",
+  "LogGroupName": "luanti-vpc-flowlogs",
+  "LogGroupRetentionDays": 7,
+  "LogFormat": "AWS default",
+  "Tags": { "Project": "luanti-game", "Owner": "R3" }
+}

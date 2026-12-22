@@ -1,0 +1,9 @@
+# CloudWatch Logs Insights 查詢｜E6 找出鬧場來源 IP
+# 日誌群組：luanti-vpc-flowlogs
+# 已在主控台儲存為：E6-find-attack-IP
+# 建議時間範圍：最近 15 分鐘（比賽時）
+fields @timestamp, srcAddr, dstPort
+| filter dstPort = 30000
+| stats count(*) as hits by srcAddr
+| sort hits desc
+| limit 20

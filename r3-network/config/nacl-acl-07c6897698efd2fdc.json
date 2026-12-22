@@ -1,0 +1,17 @@
+{
+  "NetworkAclId": "acl-07c6897698efd2fdc",
+  "VpcId": "vpc-068fe21c568dac22d",
+  "Default": true,
+  "InboundRules": [
+    { "RuleNumber": 100, "Protocol": "all", "Source": "0.0.0.0/0", "Action": "allow" },
+    { "RuleNumber": "*", "Protocol": "all", "Source": "0.0.0.0/0", "Action": "deny" }
+  ],
+  "E6BlockTemplate": {
+    "RuleNumber": 50,
+    "Protocol": "all",
+    "Source": "<鬧場 IP 段，例如 x.x.x.0/24>",
+    "Action": "deny",
+    "Notes": "編號必須小於 100；不要修改或刪除規則 100"
+  },
+  "DrillRecord": "已用 198.51.100.0/24（RFC 5737 TEST-NET-2）演練並刪除"
+}
