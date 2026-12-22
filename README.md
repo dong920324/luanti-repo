@@ -50,7 +50,8 @@
 | T04 | 開服準備 | User Data / 開機自動上線 | R2 | ✅ | [開機自動上線](r2-host/T04-開機自動上線.md) |
 | T05 | 開服準備 | 資源標籤 | R2 | ✅ | [資源標籤](r2-host/T05-資源標籤.md)：用 `Project = luanti-game` 可篩出 EC2、EBS、S3；老師的指定標籤名稱仍待確認 |
 | T06 | 開服準備 | 安全群組規則 | R3 | ✅ | [R3-T06](r3-network/T06-安全群組與SessionManager.md) |
-| T07～T11 | 備份 | S3 備份與還原 | R4 | 🟨 | T07、T08 已回報完成；T10 主機端已完成，客戶端紀錄確認會連到 S3（[R2 輔助紀錄](r2-host/T10-輔助R4-遠端媒體設定.md)），待 R4 補文件；T09、T11 待做 |
+| T07 | 備份 | IAM 最小權限與臨時憑證 | R4 | ✅ | [IAM 權限](r4-backup/T07-IAM.md)：主機只能寫入備份資料夾，越權寫入與讀取都被拒絕 |
+| T08～T11 | 備份 | S3 備份與還原 | R4 | 🟨 | T08、T10 已回報完成，待 R4 補文件（T10 主機端見 [R2 輔助紀錄](r2-host/T10-輔助R4-遠端媒體設定.md)）；T09、T11 待做 |
 | T12～T15 | 監控 | CloudWatch 監控告警 | R5 | 🟨 | [R5 說明](monitoring/README.md)、[截圖](monitoring/screenshots/README.md)：監控、Dashboard、告警已部署且狀態正常，全組 Email 已訂閱；待停機與記憶體演練驗收 |
 | T16～T19 | 稽核 | CloudTrail / 日誌稽核 | R6 | ✅ | [R6 說明與截圖](r6-audit/README.md)；12/22 14:25 告警收信測試成功 |
 | T20～T21 | 網路防護 | 網路防護、封鎖攻擊 IP | R3 | ✅ | [T20](r3-network/T20-FlowLogs與E6查詢.md)、[T21](r3-network/T21-NACL封鎖演練.md) |
@@ -130,6 +131,7 @@ ls -la /opt/luanti/data/.minetest/worlds/world # 確認世界存檔存在
 ├── monitoring/                        # R5：T12～T15
 ├── r2-host/                           # R2：T02～T05、輔助 T10、伺服器設定檔
 ├── r3-network/                        # R3：T06、T20、T21、E3/E6 手冊
+├── r4-backup/                         # R4：T07（T08～T11 陸續補上）
 └── r6-audit/                          # R6：T16～T19
 ```
 
