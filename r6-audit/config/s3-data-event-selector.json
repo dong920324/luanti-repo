@@ -4,7 +4,7 @@
     "FieldSelectors": [
       { "Field": "eventCategory", "Equals": ["Data"] },
       { "Field": "resources.type", "Equals": ["AWS::S3::Object"] },
-      { "Field": "resources.ARN", "StartsWith": ["arn:aws:s3:::<R4的備份桶名稱>/"] },
+      { "Field": "resources.ARN", "StartsWith": ["arn:aws:s3:::luanti-world-backup-r4-20261222/"] },
       { "Field": "eventName", "Equals": ["DeleteObject", "DeleteObjects"] }
     ]
   }

@@ -140,7 +140,7 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
 - ✅ `luanti-sg-change-filter` → `Audit / SecurityGroupChanges`
 - ✅ `luanti-alarm-sg-change`（總和、1 分鐘、>= 1、遺失資料視為良好），狀態「好」
 - ✅ 演練（2026-12-21 23:58～00:00）：用 `luanti-r6-test-sg` 加、刪規則，約 2 分鐘告警變「警示中」；Logs Insights 查到 `CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`RevokeSecurityGroupIngress` 三筆，查得到是誰、幾點、哪個安全群組
-- ⬜ 刪掉 `luanti-r6-test-sg`
+- ✅ 已刪掉 `luanti-r6-test-sg`
 - ⬜ 通知：等 R5 的 `luanti-alarms`
 
 ### 怎麼判斷「是誰」
@@ -162,7 +162,9 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
    - 資源類型 `AWS::S3::Object`
    - `resources.ARN` 開頭 `arn:aws:s3:::<備份桶名稱>/`
    - `eventName` 等於 `DeleteObject`、`DeleteObjects`
-3. 驗收：上傳一個測試檔到備份桶再刪掉，用 Q3 查得到自己
+   - 備份桶：`luanti-world-backup-r4-20261222`（R4，雪梨）
+   - 主控台「JSON 檢視」要跟 `config/s3-data-event-selector.json` 一模一樣
+3. 驗收：先問過 R4，在備份桶上傳 `r6-test/test.txt` 再刪掉，約 5 分鐘後用 Q3 查得到自己
 
 > ⚠️ 資料事件**不會**出現在 CloudTrail 的「事件歷史記錄」，只能到 `luanti-cloudtrail-log` 用 Logs Insights 查。
 
