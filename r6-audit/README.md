@@ -26,8 +26,8 @@
 
 | 項目 | 負責 | 狀態 |
 |---|---|---|
-| `luanti-ec2-role` 加掛 `CloudWatchAgentServerPolicy` | R4 | ⬜ 已開 Issue |
-| 備份桶名稱（T19 要用） | R4 | ⬜ |
+| `luanti-ec2-role` 加掛 `CloudWatchAgentServerPolicy` | R4 | ✅ |
+| 備份桶名稱（T19 要用） | R4 | ✅ `luanti-world-backup-r4-20261222` |
 | SNS 通知主題名稱（告警要用） | R5 | ⬜ |
 | agent 設定順序：R5 先 `fetch-config`，R6 再 `append-config` | R5、R6 | ⬜ |
 
@@ -37,33 +37,76 @@
 
 Luanti 跑在 Docker 裡，log 走容器標準輸出（`docker logs`），Docker 會存成 `/var/lib/docker/containers/<容器ID>/<容器ID>-json.log`。agent 直接收這個檔，不用改 R2 的容器。
 
-1. EC2 → 選 `luanti-server` → **連線** → **SSM Session Manager** → **連線**
-2. 安裝 agent（R5 裝過就跳過）：
+### 分工
+
+| 誰 | 做什麼 |
+|---|---|
+| R4 | `luanti-ec2-role` 加掛 `CloudWatchAgentServerPolicy` ✅ |
+| R5 | 安裝 agent，用 `fetch-config` 載入指標設定（記憶體、硬碟） |
+| R6 | 在 R5 之後用 `append-config` 加上 log 設定 |
+
+> ⚠️ 順序不能反：`fetch-config` 會把整份設定蓋掉。R5 之後如果重跑 `fetch-config`，R6 要再跑一次第 3 步。
+
+### 第 0 步：先確認 R5 做完
+
+問 R5：agent 裝好、`fetch-config` 跑完了嗎？之後若重跑 `fetch-config`，先通知 R6。
+
+### 第 1 步：連進主機，確認 agent 在跑
+
+EC2 → `luanti-server` → **連線** → **工作階段管理員** → **連線**
 
 ```bash
-sudo dnf install -y amazon-cloudwatch-agent
+sudo bash
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
 ```
 
-3. 把 [`config/cloudwatch-agent-logs.json`](config/cloudwatch-agent-logs.json) 的內容存到主機：
+看到 `"status": "running"` 代表 R5 已裝好。
+
+### 第 2 步：確認 log 檔位置
 
 ```bash
-sudo vi /opt/aws/amazon-cloudwatch-agent/etc/r6-logs.json
+docker inspect luanti-server --format '{{.LogPath}}'
+grep -c "joins game" $(docker inspect luanti-server --format '{{.LogPath}}')
 ```
 
-4. 附加到 agent 設定並重啟（用 `append-config`，不會蓋掉 R5 的指標設定）：
+- 第一行印出 `/var/lib/docker/containers/.../...-json.log`，就是 agent 要收的檔
+- 第二行是 log 裡「玩家加入」的筆數，`0` 代表還沒人連過，不是錯誤
+- 第一行出錯或空白：容器名稱不是 `luanti-server`，先跑 `docker ps` 查名稱
+
+### 第 3 步：寫設定並附加
+
+內容同 [`config/cloudwatch-agent-logs.json`](config/cloudwatch-agent-logs.json)，用 heredoc 直接建檔，不用開 `vi`：
 
 ```bash
-sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a append-config -m ec2 -s \
-  -c file:/opt/aws/amazon-cloudwatch-agent/etc/r6-logs.json
-sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
+cat > /opt/aws/amazon-cloudwatch-agent/etc/r6-logs.json <<'EOF'
+{
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "/var/lib/docker/containers/*/*-json.log",
+            "log_group_name": "luanti-server-log",
+            "log_stream_name": "{instance_id}",
+            "retention_in_days": 7
+          }
+        ]
+      }
+    }
+  }
+}
+EOF
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a append-config -m ec2 -s -c file:/opt/aws/amazon-cloudwatch-agent/etc/r6-logs.json
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
 ```
 
-5. 狀態是 `running` 後，請一位同學連進遊戲再離開
-6. CloudWatch → 日誌群組 → `luanti-server-log` → 搜尋 `joins game`，看得到紀錄即通過
+### 第 4 步：驗收
 
-> ⚠️ R5 之後如果重跑 `fetch-config`，會蓋掉這份設定，要再跑一次第 4 步。
+1. 請一位同學連進遊戲再離開
+2. CloudWatch → 日誌群組 → `luanti-server-log` → 搜尋 `joins game`
+3. 看得到紀錄即通過
 
-截圖：`T16-01-agent-running.png`、`T16-02-log-group.png`、`T16-03-joins-game.png`
+截圖：`T16-01-agent-running.png`、`T16-02-log-path.png`、`T16-03-append-config.png`、`T16-04-joins-game.png`
 
 ## T17 玩家加入轉成指標
 
@@ -165,6 +208,9 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
    - 備份桶：`luanti-world-backup-r4-20261222`（R4，雪梨）
    - 主控台「JSON 檢視」要跟 `config/s3-data-event-selector.json` 一模一樣
 3. 驗收：先問過 R4，在備份桶上傳 `r6-test/test.txt` 再刪掉，約 5 分鐘後用 Q3 查得到自己
+   - ✅ 2026-12-22 09:37 演練：刪除 `r6-test/` 測試檔，Q3（時間範圍至少 1h）查到 `DeleteObjects` 與 `DeleteObject` 各 2 筆，查得到是誰、幾點、哪個桶
+   - 從主控台刪一次檔會留兩種紀錄：`DeleteObjects`（批次請求，有 `bucketName`）和 `DeleteObject`（每個物件一筆）
+   - ⚠️ Logs Insights 預設時間範圍可能只有 5 分鐘，查不到時先把範圍拉長
 
 > ⚠️ 資料事件**不會**出現在 CloudTrail 的「事件歷史記錄」，只能到 `luanti-cloudtrail-log` 用 Logs Insights 查。
 
@@ -182,4 +228,4 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
 - ⬜ T16 log 收進 `luanti-server-log`
 - ⬜ T17 `PlayerJoins` 指標會增加
 - ⬜ T18 改安全群組會告警、查得到是誰
-- ⬜ T19 查得到刪除者與時間
+- ✅ T19 查得到刪除者與時間
