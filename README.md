@@ -44,16 +44,16 @@
 
 | 任務 | 階段 | 內容 | 負責 | 狀態 | 證據 / 備註 |
 |---|---|---|---|---|---|
-| T01 | 開服準備 | EC2＋Docker 跑 Luanti，客戶端可連線 | R1 | 🟨 | 已部署；待 T06 開埠＋客戶端連線驗收 |
-| T02 | 開服準備 | 固定 IP（Elastic IP） | R2 | ⬜ | |
-| T03 | 開服準備 | User Data / 開機自動上線 | R2 | ⬜ | |
-| T04 | 開服準備 | 加密硬碟 | R2 | ⬜ | |
-| T05 | 開服準備 | 資源標籤 | R2 | ⬜ | |
-| T06 | 開服準備 | 安全群組規則 | R3 | ⬜ | |
-| T07～T11 | 備份 | S3 備份與還原 | R4 | ⬜ | |
+| T01 | 開服準備 | EC2＋Docker 跑 Luanti，客戶端可連線 | R1 | 🟨 | 已部署，T02、T06 已完成；待 R1 補客戶端連線截圖 |
+| T02 | 開服準備 | 固定 IP（Elastic IP） | R2 | ✅ | `luanti-game-server` 分支 docs/R2-T02 |
+| T03 | 開服準備 | User Data / 開機自動上線 | R2 | ✅ | `luanti-game-server` 分支 docs/R2-T03 |
+| T04 | 開服準備 | 加密硬碟 | R2 | ✅ | `luanti-game-server` 分支 docs/R2-T04 |
+| T05 | 開服準備 | 資源標籤 | R2 | 🟨 | EC2、EBS 已設定；等 S3 建立 |
+| T06 | 開服準備 | 安全群組規則 | R3 | ✅ | [docs/R3-T06](docs/R3-T06-安全群組與SessionManager.md) |
+| T07～T11 | 備份 | S3 備份與還原 | R4 | 🟨 | IAM 權限已設定 |
 | T12～T15 | 監控 | CloudWatch 監控告警 | R5 | ⬜ | |
 | T16～T19 | 稽核 | CloudTrail / 日誌稽核 | R6 | ⬜ | |
-| T20～T21 | 網路防護 | 網路防護、封鎖攻擊 IP | R3 | ⬜ | |
+| T20～T21 | 網路防護 | 網路防護、封鎖攻擊 IP | R3 | ✅ | [T20](docs/R3-T20-FlowLogs與E6查詢.md)、[T21](docs/R3-T21-NACL封鎖演練.md) |
 | T22 | 月底結算 | AWS Budgets 預算告警 | R1 | 🟨 | 已建立；待補截圖 |
 | T23 | 故障演練 | 演練攻擊 | R7 | ⬜ | |
 | T24 | 月底結算 | 事後報告 | R1 | 🟨 | 範本：[docs/T24-事後報告與演練時間線.md](docs/T24-事後報告與演練時間線.md) |
@@ -73,10 +73,10 @@
 | 硬碟 | 20 GiB EBS `gp3`（已加密） |
 | VPC | `vpc-068fe21c568dac22d` |
 | 私網 IP | `172.31.47.214` |
-| 公網 IP | 待 R2 綁定 Elastic IP（T02）後更新 |
-| IAM Role | `luanti-ec2-role`（`AmazonSSMManagedInstanceCore`） |
+| 公網 IP | Elastic IP `13.55.*.*`（完整位址請看群組公告或 AWS 主控台） |
+| IAM Role | `luanti-ec2-role`（`AmazonSSMManagedInstanceCore`、`luanti-s3-backup-policy`、`CloudWatchAgentServerPolicy`） |
 | 管理連線 | SSM Session Manager（**未開 SSH 22**） |
-| 安全群組 | `luanti-sg`（傳入規則由 R3 設定，T06） |
+| 安全群組 | `luanti-game-sg`（傳入只開 UDP 30000，由 R3 管理） |
 | 平時狀態 | 不演練時 Stop 省費，開機前請在群組告知 |
 
 ### Docker / Luanti
@@ -102,7 +102,7 @@ ls -la /opt/luanti/data/.minetest/worlds/world # 確認世界存檔存在
 ### 玩家連線方式
 
 1. 安裝 Luanti 5.18.x 客戶端：<https://www.luanti.org/downloads/>
-2. 「加入遊戲」→ 位址填公網 IP（T02 完成後公告）→ 連接埠 `30000`
+2. 「加入遊戲」→ 位址填 Elastic IP（看群組公告）→ 連接埠 `30000`
 3. 自訂名稱與密碼 → 連線
 
 ---
