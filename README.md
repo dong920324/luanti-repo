@@ -44,20 +44,20 @@
 
 | 任務 | 階段 | 內容 | 負責 | 狀態 | 證據 / 備註 |
 |---|---|---|---|---|---|
-| T01 | 開服準備 | EC2＋Docker 跑 Luanti，客戶端可連線 | R1 | 🟨 | 已部署，T02、T06 已完成；待 R1 補客戶端連線截圖 |
-| T02 | 開服準備 | 固定 IP（Elastic IP） | R2 | ✅ | `luanti-game-server` 分支 docs/R2-T02 |
-| T03 | 開服準備 | User Data / 開機自動上線 | R2 | ✅ | `luanti-game-server` 分支 docs/R2-T03 |
-| T04 | 開服準備 | 加密硬碟 | R2 | ✅ | `luanti-game-server` 分支 docs/R2-T04 |
-| T05 | 開服準備 | 資源標籤 | R2 | 🟨 | EC2、EBS 已設定；等 S3 建立 |
-| T06 | 開服準備 | 安全群組規則 | R3 | ✅ | [docs/R3-T06](docs/R3-T06-安全群組與SessionManager.md) |
-| T07～T11 | 備份 | S3 備份與還原 | R4 | 🟨 | IAM 權限已設定 |
-| T12～T15 | 監控 | CloudWatch 監控告警 | R5 | ⬜ | |
-| T16～T19 | 稽核 | CloudTrail / 日誌稽核 | R6 | ⬜ | |
-| T20～T21 | 網路防護 | 網路防護、封鎖攻擊 IP | R3 | ✅ | [T20](docs/R3-T20-FlowLogs與E6查詢.md)、[T21](docs/R3-T21-NACL封鎖演練.md) |
-| T22 | 月底結算 | AWS Budgets 預算告警 | R1 | 🟨 | 已建立；待補截圖 |
+| T01 | 開服準備 | EC2＋Docker 跑 Luanti，客戶端可連線 | R1 | ✅ | 12/22 客戶端連線成功，2 人在線：[截圖](docs/evidence/T01-13-in-world.png) |
+| T02 | 開服準備 | 固定 IP（Elastic IP） | R2 | ✅ | [R2-T02](docs/R2工作回報/R2-T02-彈性IP.md) |
+| T03 | 開服準備 | User Data / 開機自動上線 | R2 | ✅ | [R2-T03](docs/R2工作回報/R2-T03-開機自動上線.md) |
+| T04 | 開服準備 | 加密硬碟 | R2 | ✅ | [R2-T04](docs/R2工作回報/R2-T04-EBS硬碟加密.md) |
+| T05 | 開服準備 | 資源標籤 | R2 | 🟨 | EC2、EBS、S3 標籤已確認；待 R2 更新驗收資料 |
+| T06 | 開服準備 | 安全群組規則 | R3 | ✅ | [R3-T06](r3-network/T06-安全群組與SessionManager.md) |
+| T07～T11 | 備份 | S3 備份與還原 | R4 | 🟨 | T07、T08 已回報完成；T09～T11 待做 |
+| T12～T15 | 監控 | CloudWatch 監控告警 | R5 | 🟨 | CloudWatch Agent、SNS 主題 `luanti-alarms` 已建立；Dashboard 與告警進行中 |
+| T16～T19 | 稽核 | CloudTrail / 日誌稽核 | R6 | 🟨 | T19 已回報完成；T18 待接 SNS；T16、T17 待做 |
+| T20～T21 | 網路防護 | 網路防護、封鎖攻擊 IP | R3 | ✅ | [T20](r3-network/T20-FlowLogs與E6查詢.md)、[T21](r3-network/T21-NACL封鎖演練.md) |
+| T22 | 月底結算 | AWS Budgets 預算告警 | R1 | ✅ | [預算](docs/evidence/T22-01-budget-list.png)、[設定](docs/evidence/T22-02-budget-details.png)、[告警門檻](docs/evidence/T22-03-alert-thresholds.png) |
 | T23 | 故障演練 | 演練攻擊 | R7 | ⬜ | |
 | T24 | 月底結算 | 事後報告 | R1 | 🟨 | 範本：[docs/T24-事後報告與演練時間線.md](docs/T24-事後報告與演練時間線.md) |
-| T25 | 開服營運 | 玩家狀態公告 | R1 | 🟨 | 範本：[docs/T25-玩家狀態公告範本.md](docs/T25-玩家狀態公告範本.md) |
+| T25 | 開服營運 | 玩家狀態公告 | R1 | 🟨 | 12/22 維護期間的公告已發布（恢復公告 13:11）；演練時續用[範本](docs/T25-玩家狀態公告範本.md) |
 
 > 各角色完成任務時，請直接改這張表的「狀態」與「證據」欄並送 PR（或請 R1 更新）。
 
@@ -123,9 +123,12 @@ ls -la /opt/luanti/data/.minetest/worlds/world # 確認世界存檔存在
 ```
 .
 ├── README.md                          # 本文件：分工、進度、伺服器資訊
-└── docs/
-    ├── T24-事後報告與演練時間線.md     # 演練快速紀錄表＋事後報告範本
-    └── T25-玩家狀態公告範本.md         # 開服 / 搶修 / 恢復公告範本
+├── docs/                              # R1、R2 文件與截圖
+│   ├── T24-事後報告與演練時間線.md     # 演練快速紀錄表＋事後報告範本
+│   ├── T25-玩家狀態公告範本.md         # 開服 / 搶修 / 恢復公告範本
+│   ├── evidence/                      # R1 驗收截圖（T01、T22）
+│   └── R2工作回報/                    # T02～T05
+└── r3-network/                        # R3：T06、T20、T21、E3/E6 手冊
 ```
 
 > 🔒 本倉庫為 **Public**：請勿上傳 AWS Access Key、密碼、帳號 ID、帳單明細等敏感資訊；截圖上傳前請遮蔽帳號 ID 與 Email。
