@@ -1,4 +1,4 @@
-# R2｜T04 EBS 硬碟加密
+# R2｜T03 EBS 硬碟加密
 
 > 負責 R2 主機工程師．區域 雪梨 `ap-southeast-2`．驗收日期 2026-12-21
 
@@ -33,6 +33,6 @@ sudo docker inspect -f '{{range .Mounts}}{{println .Source "->" .Destination}}{{
 - ✅ 已完成。主機已連接 20 GiB 的 gp3 磁碟區，EBS 加密已啟用。
 - ✅ 主機的 `/opt/luanti/data` 已掛載至容器的 `/var/lib/minetest`。遊戲、模組與設定目錄也分別掛載。
 
-[查看 EBS 加密與容器掛載截圖](evidence/T04-01-ebs-encryption.png)
+[查看 EBS 加密與容器掛載截圖](evidence/T03-01-ebs-encryption.png)
 
 <!-- 24in -->
