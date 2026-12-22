@@ -45,12 +45,12 @@
 | 任務 | 階段 | 內容 | 負責 | 狀態 | 證據 / 備註 |
 |---|---|---|---|---|---|
 | T01 | 開服準備 | EC2＋Docker 跑 Luanti，客戶端可連線 | R1 | ✅ | 12/22 客戶端連線成功，2 人在線：[截圖](docs/evidence/T01-13-in-world.png) |
-| T02 | 開服準備 | 固定 IP（Elastic IP） | R2 | ✅ | [R2-T02](docs/R2工作回報/R2-T02-彈性IP.md) |
-| T03 | 開服準備 | 存檔放 gp3 加密硬碟 | R2 | ✅ | [EBS 硬碟加密](docs/R2工作回報/R2-T04-EBS硬碟加密.md)（檔名編號待 R2 對調） |
-| T04 | 開服準備 | User Data / 開機自動上線 | R2 | ✅ | [開機自動上線](docs/R2工作回報/R2-T03-開機自動上線.md)（檔名編號待 R2 對調） |
-| T05 | 開服準備 | 資源標籤 | R2 | 🟨 | EC2、EBS、S3 標籤已確認；老師的指定標籤名稱待確認，待 R2 更新驗收資料 |
+| T02 | 開服準備 | 固定 IP（Elastic IP） | R2 | ✅ | [彈性 IP](r2-host/T02-彈性IP.md) |
+| T03 | 開服準備 | 存檔放 gp3 加密硬碟 | R2 | ✅ | [EBS 硬碟加密](r2-host/T03-EBS硬碟加密.md) |
+| T04 | 開服準備 | User Data / 開機自動上線 | R2 | ✅ | [開機自動上線](r2-host/T04-開機自動上線.md) |
+| T05 | 開服準備 | 資源標籤 | R2 | ✅ | [資源標籤](r2-host/T05-資源標籤.md)：用 `Project = luanti-game` 可篩出 EC2、EBS、S3；老師的指定標籤名稱仍待確認 |
 | T06 | 開服準備 | 安全群組規則 | R3 | ✅ | [R3-T06](r3-network/T06-安全群組與SessionManager.md) |
-| T07～T11 | 備份 | S3 備份與還原 | R4 | 🟨 | T07、T08 已回報完成；T10 已於 12/22 15:51 重啟伺服器套用，待 R4 驗證；T09、T11 待做 |
+| T07～T11 | 備份 | S3 備份與還原 | R4 | 🟨 | T07、T08 已回報完成；T10 主機端已完成，客戶端紀錄確認會連到 S3（[R2 輔助紀錄](r2-host/T10-輔助R4-遠端媒體設定.md)），待 R4 補文件；T09、T11 待做 |
 | T12～T15 | 監控 | CloudWatch 監控告警 | R5 | 🟨 | [R5 說明](monitoring/README.md)、[截圖](monitoring/screenshots/README.md)：監控、Dashboard、告警已部署且狀態正常，全組 Email 已訂閱；待停機與記憶體演練驗收 |
 | T16～T19 | 稽核 | CloudTrail / 日誌稽核 | R6 | ✅ | [R6 說明與截圖](r6-audit/README.md)；12/22 14:25 告警收信測試成功 |
 | T20～T21 | 網路防護 | 網路防護、封鎖攻擊 IP | R3 | ✅ | [T20](r3-network/T20-FlowLogs與E6查詢.md)、[T21](r3-network/T21-NACL封鎖演練.md) |
@@ -123,12 +123,12 @@ ls -la /opt/luanti/data/.minetest/worlds/world # 確認世界存檔存在
 ```
 .
 ├── README.md                          # 本文件：分工、進度、伺服器資訊
-├── docs/                              # R1、R2 文件與截圖
+├── docs/                              # R1 文件與截圖
 │   ├── T24-事後報告與演練時間線.md     # 演練快速紀錄表＋事後報告範本
 │   ├── T25-玩家狀態公告範本.md         # 開服 / 搶修 / 恢復公告範本
-│   ├── evidence/                      # R1 驗收截圖（T01、T22）
-│   └── R2工作回報/                    # T02～T05
+│   └── evidence/                      # R1 驗收截圖（T01、T22）
 ├── monitoring/                        # R5：T12～T15
+├── r2-host/                           # R2：T02～T05、輔助 T10、伺服器設定檔
 ├── r3-network/                        # R3：T06、T20、T21、E3/E6 手冊
 └── r6-audit/                          # R6：T16～T19
 ```
