@@ -106,7 +106,15 @@ EOF
 2. CloudWatch → 日誌群組 → `luanti-server-log` → 搜尋 `joins game`
 3. 看得到紀錄即通過
 
-截圖：`T16-01-agent-running.png`、`T16-02-log-path.png`、`T16-03-append-config.png`、`T16-04-joins-game.png`
+### 結果
+
+- agent 讀到兩份設定：`file_r5-host.json`（R5 指標）＋`file_r6-logs.json`（R6 log），並存不衝突
+- agent 從檔案開頭讀起，連較早的紀錄也會送上來
+- 玩家紀錄格式（log 是 Docker JSON，Luanti 內容在 `"log"` 欄位）：
+  - `ACTION[Server]: r6test [::ffff:<IP>] joins game. List of players: r6test`
+  - `ACTION[Server]: r6test leaves game. List of players:`
+
+截圖：`T16-01-agent-running.png`、`T16-02-log-path.png`、`T16-02-log-sample.png`、`T16-03-append-config.png`、`T16-03-append-config-result.png`、`T16-04-log-group.png`、`T16-05-joins-game.png`
 
 ## T17 玩家加入轉成指標
 
@@ -226,7 +234,7 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
 
 ## 驗收結果
 
-- ⬜ T16 log 收進 `luanti-server-log`
+- ✅ T16 log 收進 `luanti-server-log`（2026-12-22 11:56 用 `r6test` 連線驗證，查得到 joins / leaves game）
 - ⬜ T17 `PlayerJoins` 指標會增加
 - ⬜ T18 改安全群組會告警、查得到是誰
 - ✅ T19 查得到刪除者與時間
