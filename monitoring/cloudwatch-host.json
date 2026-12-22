@@ -19,7 +19,8 @@
         ],
         "measurement": [
           "used_percent"
-        ]
+        ],
+        "drop_device": true
       }
     }
   }
