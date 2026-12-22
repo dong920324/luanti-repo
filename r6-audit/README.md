@@ -124,7 +124,11 @@ EOF
 4. 建好後通知 R5 加進儀表板（T13）
 5. 再請同學連進來一次，指標數字增加即通過
 
-截圖：`T17-01-metric-filter.png`、`T17-02-metric-graph.png`
+結果：篩選器 `luanti-player-join-filter` → `Luanti / PlayerJoins`。2026-12-22 12:51 用 `r6test` 連線，圖上 04:51 UTC 出現 1。
+
+> 看指標圖時：時間範圍選 **1 小時**以上、統計選**總和**、期間 **1 分鐘**。範圍太短（例如 1 分鐘）會因為指標延遲而顯示「無可用資料」。篩選器只算建立之後的新紀錄，不會回頭補算。
+
+截圖：`T17-01-metric-filter.png`、`T17-02-metric-filter-created.png`、`T17-03-playerjoins-graph.png`
 
 ## T18 CloudTrail 送進 Logs，安全群組變更告警
 
@@ -235,6 +239,6 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
 ## 驗收結果
 
 - ✅ T16 log 收進 `luanti-server-log`（2026-12-22 11:56 用 `r6test` 連線驗證，查得到 joins / leaves game）
-- ⬜ T17 `PlayerJoins` 指標會增加
+- ✅ T17 `PlayerJoins` 指標會增加（2026-12-22 12:51 連線後，指標在 04:51 UTC 出現 1）
 - ⬜ T18 改安全群組會告警、查得到是誰
 - ✅ T19 查得到刪除者與時間
