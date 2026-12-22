@@ -1,0 +1,34 @@
+{
+  "logs": {
+    "metrics_collected": {
+      "prometheus": {
+        "log_group_name": "luanti-r5-prometheus",
+        "prometheus_config_path": "/opt/aws/amazon-cloudwatch-agent/etc/r5-prometheus.yaml",
+        "emf_processor": {
+          "metric_declaration_dedup": true,
+          "metric_namespace": "Luanti/Monitoring",
+          "metric_unit": {
+            "minetest_core_player_number": "Count"
+          },
+          "metric_declaration": [
+            {
+              "source_labels": [
+                "job"
+              ],
+              "label_matcher": "^luanti$",
+              "dimensions": [
+                [
+                  "job",
+                  "instance"
+                ]
+              ],
+              "metric_selectors": [
+                "^minetest_core_player_number$"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}
