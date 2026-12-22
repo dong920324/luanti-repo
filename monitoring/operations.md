@@ -124,3 +124,6 @@ git log --oneline -5
 - 更新的 preflight.sh 原始內容經授權 EC2 的 bash -n 以 stdin 驗證，BASH_SYNTAX_EXIT=0；沒有執行腳本或寫入主機。
 - Prometheus YAML template 以主機既有 PyYAML safe_load 從 stdin 解析成功，並用 assert 驗證 selector；本機埠仍為佔位符，尚未通過 Prometheus/Agent schema 或實際 scrape 驗收。
 - 兩次 SSM 會話均已退出並確認 terminated。未新增 AWS 資源。
+
+## 最新：2026-12-22 第二階段已正式部署（取代前述候選設定）
+請以 README.md 與 R5-evidence.md 為實際進度依據。已驗證 Agent append-config 成功，既有 R5/R6 配置未覆蓋，三項 T12 指標與五項 Dashboard 均有實際資料。Prometheus host-only port 已確認 30000，新日誌保留 7 天。T14 改採在線 gauge 的缺值心跳（<0、2/2、missing=breaching），T15 80%、2/2、missing=notBreaching，兩項均僅 SNS 通知；正常狀態已確認。正式事故及全組收信尚待驗收，訂閱查核時 0。不得擅自停機、施壓或代組員訂閱。模板僅保留必要 InstanceId 與 SNS ARN 佔位符，不發布實際識別碼。

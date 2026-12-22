@@ -2,8 +2,8 @@
   "logs": {
     "metrics_collected": {
       "prometheus": {
-        "log_group_name": "__CONFIRMED_METRICS_LOG_GROUP__",
-        "prometheus_config_path": "/opt/aws/amazon-cloudwatch-agent/etc/prometheus.yaml",
+        "log_group_name": "luanti-r5-prometheus",
+        "prometheus_config_path": "/opt/aws/amazon-cloudwatch-agent/etc/r5-prometheus.yaml",
         "emf_processor": {
           "metric_declaration_dedup": true,
           "metric_namespace": "Luanti/Monitoring",

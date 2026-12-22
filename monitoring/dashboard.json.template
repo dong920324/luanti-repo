@@ -21,9 +21,14 @@
             "job",
             "luanti",
             "instance",
-            "__SCRAPE_INSTANCE__"
+            "127.0.0.1:30000"
           ]
-        ]
+        ],
+        "yAxis": {
+          "left": {
+            "min": 0
+          }
+        }
       }
     },
     {
@@ -45,7 +50,13 @@
             "InstanceId",
             "__INSTANCE_ID__"
           ]
-        ]
+        ],
+        "yAxis": {
+          "left": {
+            "max": 100,
+            "min": 0
+          }
+        }
       }
     },
     {
@@ -67,7 +78,22 @@
             "InstanceId",
             "__INSTANCE_ID__"
           ]
-        ]
+        ],
+        "yAxis": {
+          "left": {
+            "max": 100,
+            "min": 0
+          }
+        },
+        "annotations": {
+          "horizontal": [
+            {
+              "value": 80,
+              "color": "#d62728",
+              "label": "Memory alarm 80%"
+            }
+          ]
+        }
       }
     },
     {
@@ -90,12 +116,16 @@
             "__INSTANCE_ID__",
             "path",
             "/",
-            "device",
-            "__DISK_DEVICE__",
             "fstype",
-            "__DISK_FSTYPE__"
+            "xfs"
           ]
-        ]
+        ],
+        "yAxis": {
+          "left": {
+            "max": 100,
+            "min": 0
+          }
+        }
       }
     },
     {
@@ -105,17 +135,22 @@
       "width": 12,
       "height": 6,
       "properties": {
-        "title": "Player joins (R6; verify dimensions)",
+        "title": "Player joins (events)",
         "view": "timeSeries",
         "region": "ap-southeast-2",
         "period": 60,
         "stat": "Sum",
         "metrics": [
           [
-            "__JOIN_NAMESPACE__",
-            "__JOIN_METRIC__"
+            "Luanti",
+            "PlayerJoins"
           ]
-        ]
+        ],
+        "yAxis": {
+          "left": {
+            "min": 0
+          }
+        }
       }
     }
   ]

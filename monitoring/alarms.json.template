@@ -1,13 +1,17 @@
 [
   {
     "AlarmName": "luanti-server-heartbeat",
-    "AlarmDescription": "Candidate: missing continuous memory heartbeat can indicate host, agent or network outage. Notification only.",
-    "Namespace": "CWAgent",
-    "MetricName": "mem_used_percent",
+    "AlarmDescription": "R5 T14: missing Luanti player gauge for 2 consecutive 60s periods indicates container, host, agent or metrics connection outage; zero players is healthy; SNS notification only.",
+    "Namespace": "Luanti/Monitoring",
+    "MetricName": "minetest_core_player_number",
     "Dimensions": [
       {
-        "Name": "InstanceId",
-        "Value": "__INSTANCE_ID__"
+        "Name": "job",
+        "Value": "luanti"
+      },
+      {
+        "Name": "instance",
+        "Value": "127.0.0.1:30000"
       }
     ],
     "Statistic": "Average",
@@ -18,13 +22,13 @@
     "AlarmActions": [
       "__SNS_TOPIC_ARN__"
     ],
-    "Threshold": 100,
-    "ComparisonOperator": "GreaterThanThreshold",
+    "Threshold": 0,
+    "ComparisonOperator": "LessThanThreshold",
     "TreatMissingData": "breaching"
   },
   {
     "AlarmName": "luanti-memory-high",
-    "AlarmDescription": "Candidate 80% threshold; confirm baseline and instructor approval. Notification only.",
+    "AlarmDescription": "R5 T15: memory >=80% for 2 consecutive 60s periods; missing data not breaching; SNS notification only.",
     "Namespace": "CWAgent",
     "MetricName": "mem_used_percent",
     "Dimensions": [

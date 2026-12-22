@@ -1,36 +1,55 @@
 # Luanti 維運賽｜R5 監控工程師
 
-更新：2026-12-22（台灣時間）。第一階段正式部署已完成，尚未完成全部驗收。
+更新：2026-12-22（台灣時間）。T12～T15 **部署完成、正常狀態已確認，正式事故與收信驗收尚未進行**。本次只更新 R5，不修改 R2、R3、R4、R6 的資源或文件。
 
-## 任務與實際進度
+## 任務狀態
 
-| 任務 | 老師要求 | 現況 |
+| 任務 | 已完成工作 | 待驗收 |
 |---|---|---|
-| T12 | 記憶體、硬碟、在線人數 | Agent 1.300075.0 已安裝、configured/running；CloudWatch 已收到記憶體與根磁碟的 60 秒指標；在線人數僅完成容器內實測，尚未上傳 |
-| T13 | Dashboard 五項 | 已實測主機兩項指標；正式 Dashboard 待費用同意與 R6 T17 指標 |
-| T14 | 停擺告警及 SNS | Standard Topic luanti-alarms 已建立；訂閱 0；告警及通知測試待確認，未停機 |
-| T15 | 記憶體告警 | 80% 為候選門檻，待觀察基線及費用授權；未建立告警、未壓測 |
+| T12 | CloudWatch Agent 1.300075.0；記憶體、根磁碟、實際在線人數均已送達 CloudWatch | 玩家進出時在線 gauge 變化 |
+| T13 | Dashboard `luanti-r5-monitoring` 五圖已建立並實際開啟，API 無驗證錯誤 | 玩家加入事件與在線數對照 |
+| T14 | `luanti-server-heartbeat` 已建立；正常狀態 OK；只通知 SNS | 全組訂閱、授權停機、收信時間及恢復 |
+| T15 | `luanti-memory-high` 已建立；80% 門檻，正常狀態 OK | 授權記憶體演練、通知及恢復 |
 
-## 第一階段實機證據（2026-12-22）
-- EC2 正常運行，狀態檢查 3/3 通過。世界目錄與根檔案系統同一掛載點 /，20 GiB。
-- 官方 Amazon Linux 套件安裝成功；設定驗證兩階段通過，Agent 於 11:05:33 台灣時間啟動。
-- CWAgent 命名空間：mem_used_percent（InstanceId）；disk_used_percent（InstanceId、path=/、fstype=xfs），實際圖表有兩個資料點，約 37% 與 12%。disk drop_device=true 避免裝置名稱變動造成重複 time series。
-- R4 的 CloudWatchAgentServerPolicy 已附加，實際成功傳送指標；沒有改 IAM。
-- Luanti 容器持續運行（部署前後均 Up 12 hours），R4 backup timer 仍有下一次執行時間。SSM 已退出並確認 terminated。
-- 容器內 http://127.0.0.1:30000/metrics 實測 minetest_core_player_number=0；未開放 TCP 或重啟容器。宿主機安全 scrape 方式待確認。
-- SNS 主題 luanti-alarms 已建立，未訂閱信箱、未發測試通知；不公開帳號或 ARN。
+## 實機數據（2026-12-22）
 
-## R6 交接
-可開始共享現有 Agent，請使用 append-config 加入獨立日誌設定，勿使用 fetch-config 覆蓋 R5。R5 的實際設定檔為 /opt/aws/amazon-cloudwatch-agent/etc/r5-host.json。請回報 T17 的 Namespace、MetricName、Dimensions、Unit，並協調共用 SNS luanti-alarms。全組訂閱尚待收件人確認。
+以下為部署當時 CloudWatch 查詢實測記錄，各指標時間不同，並非目前即時值。
 
-## 監控檔案與後續工作
-- cloudwatch-host.json：60 秒記憶體及根磁碟；實機設定另加入 disk.drop_device=true。
-- cloudwatch-prometheus.json.template、prometheus.yaml.template：已填實測 gauge，host-only port 與 log group 仍待確認。
-- preflight.sh：唯讀檢查腳本，bash -n 已通過。
-- dashboard.json.template：五項 widget 模板，CPU 300 秒；替換佔位符，按實測 disk 維度調整。
-- alarms.json.template：候選參數陣列，不可直接當作單一 CLI 請求；僅 SNS 通知，不得停止或重啟主機。
-- operations.md：部署與驗收歷史手冊，以本頁最新狀態為準。
-- 先前四份 JSON 通過 parser，YAML 經 PyYAML safe_load 通過；Prometheus 尚未通過實際 scrape 驗收。
+| 台灣時間 | Namespace / Metric | 期間、統計 | 實測值 |
+|---|---|---|---:|
+| 13:16 | Luanti/Monitoring / minetest_core_player_number | 60s Average | 2 人 |
+| 13:12 | AWS/EC2 / CPUUtilization | 300s Average | 3.3% |
+| 13:15 | CWAgent / mem_used_percent | 60s Average | 39.46% |
+| 13:15 | CWAgent / disk_used_percent | 60s Average | 11.84% |
+| 13:04 | Luanti / PlayerJoins（R6） | 60s Sum | 1 次 |
 
-## 安全與費用
-第一階段費用已經使用者確認，僅兩項標準頻率指標及 Standard SNS Topic，不新增主機或其他基礎設施。後續 Dashboard、Alarm、在線指標可能持續收費，須先估價及取得同意；不得公開 metrics、覆蓋 R6 日誌或修改 R4 備份。壓力及停機測試需組長與老師授權。GitHub 僅更新 r5-monitoring，main 由組長合併。
+在線數為當下人數；PlayerJoins 為每分鐘加入事件數，不可互相代替。13:14、13:15、13:16 三個連續在線指標均為 2；EC2 本機 curl 也取得同一 gauge。
+
+## 架構與設定
+
+- R2 已完成 host-only TCP 映射：`127.0.0.1:30000/metrics`；現有 UDP 遊戲連線不變。不公開監控 TCP、不新增 EC2 或 IAM 權限。
+- 沿用同一 CloudWatch Agent，使用 append-config 加入獨立 Prometheus 配置，兩階段設定驗證成功。Agent 已重啟並確認 running/configured；既有 R5 主機與 R6 日誌配置 SHA256 前後相同，遊戲容器持續運行。
+- EMF 日誌群組 `luanti-r5-prometheus`，保留 7 天；只採集在線人數 gauge，每 60 秒。維度 job=luanti、instance=127.0.0.1:30000。
+- 根磁碟 path=/、fstype=xfs、InstanceId；drop_device=true；CPU 使用 EC2 原生 300 秒，R6 PlayerJoins 無維度。
+- T14 正常值必須 >=0，以在線 gauge 心跳缺值告警（60 秒、2/2、missing=breaching）。零玩家為正常；故障可能是遊戲、主機、Agent 或監控連線，無法單靠告警確診原因。這取代早期 memory heartbeat 草案。
+- T15 記憶體 >=80%（60 秒、2/2、missing=notBreaching）。兩項告警均使用既有 SNS Standard Topic luanti-alarms，僅通知，沒有自動停止、重啟或復原動作。
+- SNS 訂閱數查核時為 0，未代組員訂閱、未發送測試信。實際遲延須用授權演練判斷。
+
+## 文件
+
+- [cloudwatch-host.json](cloudwatch-host.json)：正式主機監控配置。
+- [cloudwatch-prometheus.json.template](cloudwatch-prometheus.json.template) 與 [prometheus.yaml.template](prometheus.yaml.template)：與已部署配置一致。
+- [dashboard.json.template](dashboard.json.template)、[alarms.json.template](alarms.json.template)：以正式實際設定同步，保留 InstanceId、SNS ARN 佔位符；部署前必須替換，不直接將告警陣列當作一個 API 請求。
+- [operations.md](operations.md)：歷史手冊及最新實作、驗收步驟，以本頁及末段最新紀錄優先。
+- [preflight.sh](preflight.sh)：唯讀檢查腳本。
+- [R5-evidence.md](R5-evidence.md)：實機查核摘要與驗收交接清單（文字證據，非模擬截圖）。
+
+## 團隊交接
+
+- R1：審核並合併 PR；協調 SNS 全組收件人及授權測試時段。
+- R2：Metrics 已可讀且確認容器未停止。經 R1 / 老師授權後配合測試。
+- R4：已回報自動備份恢復；R5 未改動備份設定。
+- R6：PlayerJoins 已串接；原日誌設定保留，請確認後續新增日誌與加入事件。共享 Agent 不可用 fetch-config 覆蓋既有設定。
+- 費用以實際 AWS 帳單為準，未保證免費；課後由 R1 協調清理。禁止公開帳號、實際 EC2 ID、公網 IP、憑證與組員信箱。
+
+目前只提交 R5 階段成果，不宣稱事故、信件或復原驗收已完成；由 R1 審核 main。
