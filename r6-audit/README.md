@@ -28,7 +28,7 @@
 |---|---|---|
 | `luanti-ec2-role` 加掛 `CloudWatchAgentServerPolicy` | R4 | ✅ |
 | 備份桶名稱（T19 要用） | R4 | ✅ `luanti-world-backup-r4-20261222` |
-| SNS 通知主題名稱（告警要用） | R5 | ⬜ |
+| SNS 通知主題名稱（告警要用） | R5 | ✅ `luanti-alarms`（訂閱待 R5 處理） |
 | agent 設定順序：R5 先 `fetch-config`，R6 再 `append-config` | R5、R6 | ⬜ |
 
 ---
@@ -184,7 +184,8 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
 - ✅ `luanti-alarm-sg-change`（總和、1 分鐘、>= 1、遺失資料視為良好），狀態「好」
 - ✅ 演練（2026-12-21 23:58～00:00）：用 `luanti-r6-test-sg` 加、刪規則，約 2 分鐘告警變「警示中」；Logs Insights 查到 `CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`RevokeSecurityGroupIngress` 三筆，查得到是誰、幾點、哪個安全群組
 - ✅ 已刪掉 `luanti-r6-test-sg`
-- ⬜ 通知：等 R5 的 `luanti-alarms`
+- ✅ 通知：2026-12-22 已在 `luanti-alarm-sg-change` 加上「警示中 → `luanti-alarms`」
+- ⏳ `luanti-alarms` 目前沒有訂閱者，Email 訂閱由 R5 統一處理；訂閱確認後再演練一次，確認收得到告警信
 
 ### 怎麼判斷「是誰」
 
@@ -207,7 +208,7 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
    - `eventName` 等於 `DeleteObject`、`DeleteObjects`
    - 備份桶：`luanti-world-backup-r4-20261222`（R4，雪梨）
    - 主控台「JSON 檢視」要跟 `config/s3-data-event-selector.json` 一模一樣
-3. 驗收：先問過 R4，在備份桶上傳 `r6-test/test.txt` 再刪掉，約 5 分鐘後用 Q3 查得到自己
+3. 驗收：在備份桶上傳 `r6-test/test.txt` 再刪掉，約 5 分鐘後用 Q3 查得到自己
    - ✅ 2026-12-22 09:37 演練：刪除 `r6-test/` 測試檔，Q3（時間範圍至少 1h）查到 `DeleteObjects` 與 `DeleteObject` 各 2 筆，查得到是誰、幾點、哪個桶
    - 從主控台刪一次檔會留兩種紀錄：`DeleteObjects`（批次請求，有 `bucketName`）和 `DeleteObject`（每個物件一筆）
    - ⚠️ Logs Insights 預設時間範圍可能只有 5 分鐘，查不到時先把範圍拉長
