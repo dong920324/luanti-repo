@@ -1,0 +1,16 @@
+{
+  "GroupName": "luanti-game-sg",
+  "GroupId": "sg-0842e796fe56feb87",
+  "Description": "Luanti game port UDP 30000 only",
+  "VpcId": "vpc-068fe21c568dac22d",
+  "Region": "ap-southeast-2",
+  "Inbound": [
+    { "Protocol": "udp", "Port": 30000, "Source": "0.0.0.0/0", "Purpose": "玩家連線" }
+  ],
+  "Outbound": [
+    { "Protocol": "udp", "Port": 30000, "Destination": "0.0.0.0/0", "Purpose": "遊戲" },
+    { "Protocol": "tcp", "Port": 443, "Destination": "0.0.0.0/0", "Purpose": "Session Manager、S3 備份、CloudWatch Agent" }
+  ],
+  "Tags": { "Project": "luanti-game", "Owner": "R3" },
+  "Notes": "不開 SSH（22）；不開 TCP 30000（Metrics 只在 127.0.0.1）"
+}
