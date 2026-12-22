@@ -4,15 +4,15 @@
 
 ## 1. 組員代號
 
-| 代號 | 角色 | 成員 | 專屬分支 | 專屬資料夾 |
-|---|---|---|---|---|
-| R1 | 值班指揮（組長） | 10_蒲智東 | `r1-commander` | `docs/`、`README.md` |
-| R2 | 主機工程師 | 23_杜潼 | `r2-host` | `r2-host/` |
-| R3 | 網路工程師 | 03_駱佳妘 | `r3-network` | `r3-network/` |
-| R4 | 儲存與備份工程師 | 20_陳彥茹 | `r4-backup` | `r4-backup/` |
-| R5 | 監控工程師 | 15_徐子軒 | `r5-monitoring` | `r5-monitoring/` |
-| R6 | 紀錄稽核工程師 | 04_李冠融 | `r6-audit` | `r6-audit/` |
-| R7 | 攻擊手（紅隊） | 06_徐瑞佑 | `r7-redteam` | `r7-redteam/` |
+| 代號 | 角色 | 專屬分支 | 專屬資料夾 |
+|---|---|---|---|
+| R1 | 值班指揮（組長） | `r1-commander` | `docs/`、`README.md` |
+| R2 | 主機工程師 | `r2-host` | `r2-host/` |
+| R3 | 網路工程師 | `r3-network` | `r3-network/` |
+| R4 | 儲存與備份工程師 | `r4-backup` | `r4-backup/` |
+| R5 | 監控工程師 | `r5-monitoring` | `r5-monitoring/` |
+| R6 | 紀錄稽核工程師 | `r6-audit` | `r6-audit/` |
+| R7 | 攻擊手（紅隊） | `r7-redteam` | `r7-redteam/` |
 
 > 已經建好的分支名稱如果不一樣，就沿用原本的，再告訴 R1 更新這張表。
 
