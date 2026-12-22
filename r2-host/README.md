@@ -18,8 +18,5 @@
 |---|---|
 | [`config/minetest.conf`](config/minetest.conf) | Luanti 伺服器設定：伺服器名稱、連接埠 30000、人數上限 30、玩家預設權限、Metrics 端點、材質下載位置 `remote_media`（T10，R4 的 S3 桶） |
 
-## 公開內容
-
-彈性 IP 只寫前兩段，AWS 帳號 ID 和玩家名稱一律遮蔽。
 
 <!-- 24in -->
