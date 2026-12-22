@@ -51,7 +51,7 @@
 | T05 | 開服準備 | 資源標籤 | R2 | 🟨 | EC2、EBS、S3 標籤已確認；待 R2 更新驗收資料 |
 | T06 | 開服準備 | 安全群組規則 | R3 | ✅ | [R3-T06](r3-network/T06-安全群組與SessionManager.md) |
 | T07～T11 | 備份 | S3 備份與還原 | R4 | 🟨 | T07、T08 已回報完成；T09～T11 待做 |
-| T12～T15 | 監控 | CloudWatch 監控告警 | R5 | 🟨 | CloudWatch Agent、SNS 主題 `luanti-alarms` 已建立；Dashboard 與告警進行中 |
+| T12～T15 | 監控 | CloudWatch 監控告警 | R5 | 🟨 | [R5 說明](monitoring/README.md)：監控、Dashboard、告警已部署且狀態正常；待完成 Email 訂閱、收信與演練驗收，並補截圖 |
 | T16～T19 | 稽核 | CloudTrail / 日誌稽核 | R6 | ✅ | [R6 說明與截圖](r6-audit/README.md)；T18 告警收信測試待 R5 完成 Email 訂閱 |
 | T20～T21 | 網路防護 | 網路防護、封鎖攻擊 IP | R3 | ✅ | [T20](r3-network/T20-FlowLogs與E6查詢.md)、[T21](r3-network/T21-NACL封鎖演練.md) |
 | T22 | 月底結算 | AWS Budgets 預算告警 | R1 | ✅ | [預算](docs/evidence/T22-01-budget-list.png)、[設定](docs/evidence/T22-02-budget-details.png)、[告警門檻](docs/evidence/T22-03-alert-thresholds.png) |
@@ -128,6 +128,7 @@ ls -la /opt/luanti/data/.minetest/worlds/world # 確認世界存檔存在
 │   ├── T25-玩家狀態公告範本.md         # 開服 / 搶修 / 恢復公告範本
 │   ├── evidence/                      # R1 驗收截圖（T01、T22）
 │   └── R2工作回報/                    # T02～T05
+├── monitoring/                        # R5：T12～T15
 ├── r3-network/                        # R3：T06、T20、T21、E3/E6 手冊
 └── r6-audit/                          # R6：T16～T19
 ```
