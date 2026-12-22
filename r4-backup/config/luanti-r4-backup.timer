@@ -1,0 +1,11 @@
+[Unit]
+Description=Luanti R4 World Backup Every 5 Minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+AccuracySec=1s
+Persistent=false
+Unit=luanti-r4-backup.service
+
+[Install]
+WantedBy=timers.target
