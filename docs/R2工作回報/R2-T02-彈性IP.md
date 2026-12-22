@@ -28,6 +28,6 @@ EC2 停機再開後，玩家仍能使用原本的 IP 和連接埠進入遊戲。
 - ✅ 已完成。EC2 的公有 IPv4 與彈性 IP 相同。
 - ✅ R2 實測確認，停機再開後玩家用原 IP 重新連線成功。
 
-[查看 EC2 位址綁定截圖](https://github.com/dong920324/luanti-repo/blob/67d2b635fd4db13a6ec3ae1bcdfdcce8643f814a/r2-host/evidence/T02-01-elastic-ip.png)
+[查看 EC2 位址綁定截圖](evidence/T02-01-elastic-ip.png)
 
 <!-- 24in -->
