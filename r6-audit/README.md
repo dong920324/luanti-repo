@@ -2,6 +2,15 @@
 
 > 負責：R6 紀錄稽核工程師 04_李冠融．區域：雪梨 `ap-southeast-2`．主機：`luanti-server`（`i-0e20a6ad26072e203`）
 
+## 進度總覽（2026-12-22 13:00）
+
+| 任務 | 狀態 | 備註 |
+|---|---|---|
+| T16 | ✅ 完成 | 伺服器 log 進 `luanti-server-log`，查得到玩家進出 |
+| T17 | ✅ 完成 | `Luanti / PlayerJoins` 會隨玩家加入增加，已可給 R5 儀表板用 |
+| T18 | ✅ 完成 | 告警演練約 2 分鐘觸發、查得到是誰；通知已接 `luanti-alarms`，待 R5 處理 Email 訂閱後補一次收信測試 |
+| T19 | ✅ 完成 | 查得到誰、幾點刪了備份桶的檔案 |
+
 ## 任務要求
 
 | 任務 | 要做的事 | 驗收方式 |
@@ -29,7 +38,8 @@
 | `luanti-ec2-role` 加掛 `CloudWatchAgentServerPolicy` | R4 | ✅ |
 | 備份桶名稱（T19 要用） | R4 | ✅ `luanti-world-backup-r4-20261222` |
 | SNS 通知主題名稱（告警要用） | R5 | ✅ `luanti-alarms`（訂閱待 R5 處理） |
-| agent 設定順序：R5 先 `fetch-config`，R6 再 `append-config` | R5、R6 | ⬜ |
+| agent 設定順序：R5 先 `fetch-config`，R6 再 `append-config` | R5、R6 | ✅ 兩份設定並存 |
+| `luanti-alarms` Email 訂閱 | R5 | ⏳ |
 
 ---
 
@@ -102,7 +112,7 @@ EOF
 
 ### 第 4 步：驗收
 
-1. 請一位同學連進遊戲再離開
+1. 用 Luanti（5.18.1）連 `13.55.49.25:30000`（Elastic IP），進去後離開（自己連或請同學連都可以）
 2. CloudWatch → 日誌群組 → `luanti-server-log` → 搜尋 `joins game`
 3. 看得到紀錄即通過
 
@@ -110,6 +120,7 @@ EOF
 
 - agent 讀到兩份設定：`file_r5-host.json`（R5 指標）＋`file_r6-logs.json`（R6 log），並存不衝突
 - agent 從檔案開頭讀起，連較早的紀錄也會送上來
+- `file_path` 用萬用字元 `*`，R2 重建容器（容器 ID 改變）後，新容器的 log 檔一樣會被收；重建後到 `luanti-server-log` 確認有新的 `listening on [::]:30000` 紀錄即可
 - 玩家紀錄格式（log 是 Docker JSON，Luanti 內容在 `"log"` 欄位）：
   - `ACTION[Server]: r6test [::ffff:<IP>] joins game. List of players: r6test`
   - `ACTION[Server]: r6test leaves game. List of players:`
@@ -118,11 +129,11 @@ EOF
 
 ## T17 玩家加入轉成指標
 
-1. 日誌群組 `luanti-server-log` → **指標篩選條件** → **建立指標篩選條件**
+1. 日誌群組 `luanti-server-log` → **指標篩選條件** → **建立指標篩選條件**（名稱 `luanti-player-join-filter`）
 2. 篩選模式：`"joins game"`（含雙引號），用現有紀錄測試，找得到筆數
 3. 命名空間 `Luanti`、指標名稱 `PlayerJoins`、指標值 `1`、預設值 `0`
 4. 建好後通知 R5 加進儀表板（T13）
-5. 再請同學連進來一次，指標數字增加即通過
+5. 建好**之後**再連一次遊戲，指標數字增加即通過
 
 結果：篩選器 `luanti-player-join-filter` → `Luanti / PlayerJoins`。2026-12-22 12:51 用 `r6test` 連線，圖上 04:51 UTC 出現 1。
 
@@ -159,7 +170,7 @@ EOF
 
 - 事件類型只勾 **管理事件**；資料事件、Insights 事件、網路活動事件都不勾
 - API 活動的**讀取**和**寫入**都勾，兩個「排除」不勾（管理事件第一個複本免費）
-- 資料事件先不勾，T19 拿到備份桶名稱再回來設
+- 資料事件在這裡先不勾，T19 再回來編輯追蹤加上
 
 **步驟 3：檢閱和建立** → 確認後按 **建立線索**
 
@@ -169,11 +180,12 @@ EOF
 
 ### 篩選器＋告警
 
-1. 日誌群組 `luanti-cloudtrail-log` → **建立指標篩選條件**
+1. 日誌群組 `luanti-cloudtrail-log` → **建立指標篩選條件**（名稱 `luanti-sg-change-filter`）
 2. 篩選模式貼上 [`config/sg-change-metric-filter.txt`](config/sg-change-metric-filter.txt)
 3. 命名空間 `Audit`、指標名稱 `SecurityGroupChanges`、值 `1`、預設值 `0`
 4. 勾選篩選條件 → **建立警示**：統計**總和**、期間 **1 分鐘**、條件**大於等於 1**
-5. 通知主題選 R5 的 SNS 主題，警示名稱 `luanti-alarm-sg-change`
+5. 其他組態：資料點 1 出於 1、**缺少資料視為良好**
+6. 通知：警示中 → `luanti-alarms`；警示名稱 `luanti-alarm-sg-change`，標籤 `Owner = R6`
 
 ### 驗收（自己演練一次）
 
@@ -185,9 +197,11 @@ EOF
 4. 用 [`config/logs-insights-queries.md`](config/logs-insights-queries.md) 的 Q2 查得到自己、時間、`groupId`
 5. 刪掉 `luanti-r6-test-sg`
 
-### 通知（等 R5）
+### 通知
 
-R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後：CloudWatch → 警示 → `luanti-alarm-sg-change` → 動作 → 編輯 → 設定動作 → 新增通知，選 `luanti-alarms`。記得到信箱確認訂閱。
+告警一開始先建成「無動作」，R5 建好 `luanti-alarms` 後補上：CloudWatch → 警示 → `luanti-alarm-sg-change` → 動作 → 編輯 → 設定動作 → 新增通知 → 警示中 → `luanti-alarms`。
+
+> ⚠️ 主題沒有已確認的訂閱，告警響了也寄不到任何人。訂閱的人要到信箱按「Confirm subscription」。
 
 ### 目前進度
 
@@ -207,7 +221,7 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
 - 攻擊手切換事故角色進來：角色名稱會是**事故角色的名稱**，一眼就能分出是外部的人
 - 搭配 `sourceIPAddress` 和時間一起回報
 
-截圖：`evidence/T18-01` ～ `T18-20`
+截圖：`evidence/T18-01` ～ `T18-22`
 
 ## T19 S3 資料事件（誰刪了備份）
 
@@ -216,9 +230,8 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
 1. CloudTrail → `luanti-trail` → **資料事件** → **編輯** → 加入資料事件類型 **S3**
 2. 用進階事件選擇器，條件照 [`config/s3-data-event-selector.json`](config/s3-data-event-selector.json)：
    - 資源類型 `AWS::S3::Object`
-   - `resources.ARN` 開頭 `arn:aws:s3:::<備份桶名稱>/`
+   - `resources.ARN` 開頭 `arn:aws:s3:::luanti-world-backup-r4-20261222/`（結尾的 `/` 不能漏）
    - `eventName` 等於 `DeleteObject`、`DeleteObjects`
-   - 備份桶：`luanti-world-backup-r4-20261222`（R4，雪梨）
    - 主控台「JSON 檢視」要跟 `config/s3-data-event-selector.json` 一模一樣
 3. 驗收：在備份桶上傳 `r6-test/test.txt` 再刪掉，約 5 分鐘後用 Q3 查得到自己
    - ✅ 2026-12-22 09:37 演練：刪除 `r6-test/` 測試檔，Q3（時間範圍至少 1h）查到 `DeleteObjects` 與 `DeleteObject` 各 2 筆，查得到是誰、幾點、哪個桶
@@ -227,18 +240,23 @@ R5 的 SNS 主題 `luanti-alarms` 建好前，告警先不設通知。建好後�
 
 > ⚠️ 資料事件**不會**出現在 CloudTrail 的「事件歷史記錄」，只能到 `luanti-cloudtrail-log` 用 Logs Insights 查。
 
-截圖：`T19-01-data-event.png`、`T19-02-query-result.png`
+截圖：`T19-01-data-event-selector.png`、`T19-02-data-event-json.png`、`T19-03-data-event-saved.png`、`T19-04-query-who-deleted.png`
 
 ---
 
 ## 收尾（下課前）
 
+先問 R1 哪些要保留（事後報告可能還要用紀錄），再處理：
+
 - [ ] 關掉 `luanti-trail` 的 S3 資料事件，或停止記錄這個追蹤
-- [ ] 確認截圖已遮掉帳號 ID、Email
+- [ ] CloudTrail 自動建的 S3 桶 `aws-cloudtrail-logs-...` 不會跟著追蹤刪掉：要刪的話先清空再刪
+- [ ] 日誌群組 `luanti-server-log`、`luanti-cloudtrail-log` 保留 1 週會自動清，不用手動刪
+- [ ] 確認截圖已遮掉帳號 ID、IP、Email
+- [x] 測試安全群組 `luanti-r6-test-sg` 已刪除
 
 ## 驗收結果
 
 - ✅ T16 log 收進 `luanti-server-log`（2026-12-22 11:56 用 `r6test` 連線驗證，查得到 joins / leaves game）
 - ✅ T17 `PlayerJoins` 指標會增加（2026-12-22 12:51 連線後，指標在 04:51 UTC 出現 1）
-- ⬜ T18 改安全群組會告警、查得到是誰
+- ✅ T18 改安全群組會告警、查得到是誰（收信測試待 R5 處理訂閱）
 - ✅ T19 查得到刪除者與時間
