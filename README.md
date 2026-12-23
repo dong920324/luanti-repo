@@ -51,12 +51,15 @@
 | T05 | 開服準備 | 資源標籤 | R2 | ✅ | [資源標籤](r2-host/T05-資源標籤.md)：用 `Project = luanti-game` 可篩出 EC2、EBS、S3；老師的指定標籤名稱仍待確認 |
 | T06 | 開服準備 | 安全群組規則 | R3 | ✅ | [R3-T06](r3-network/T06-安全群組與SessionManager.md) |
 | T07 | 備份 | IAM 最小權限與臨時憑證 | R4 | ✅ | [IAM 權限](r4-backup/T07-IAM.md)：主機只能寫入備份資料夾，越權寫入與讀取都被拒絕 |
-| T08～T11 | 備份 | S3 備份與還原 | R4 | 🟨 | T08、T10 已回報完成，待 R4 補文件（T10 主機端見 [R2 輔助紀錄](r2-host/T10-輔助R4-遠端媒體設定.md)）；T09、T11 待做 |
+| T08 | 備份 | S3 世界備份＋版本控制 | R4 | ✅ | [S3 世界備份](r4-backup/T08-S3-backup.md)：每 5 分鐘自動備份 |
+| T09 | 備份 | EBS 自動快照 | R4 | ✅ | [EBS 快照](r4-backup/T09-EBS-snapshot.md)：每日一次、保留 7 份，首份已完成 |
+| T10 | 備份 | S3 遠端媒體 | R4 | ✅ | [遠端媒體](r4-backup/T10-remote-media.md)、[R2 主機端紀錄](r2-host/T10-輔助R4-遠端媒體設定.md) |
+| T11 | 備份 | S3 生命週期分層 | R4 | ✅ | [生命週期](r4-backup/T11-lifecycle.md)：30 天後轉 Standard-IA |
 | T12～T15 | 監控 | CloudWatch 監控告警 | R5 | 🟨 | [R5 說明](monitoring/README.md)、[截圖](monitoring/screenshots/README.md)：監控、Dashboard、告警已部署且狀態正常，全組 Email 已訂閱；待停機與記憶體演練驗收 |
 | T16～T19 | 稽核 | CloudTrail / 日誌稽核 | R6 | ✅ | [R6 說明與截圖](r6-audit/README.md)；12/22 14:25 告警收信測試成功 |
 | T20～T21 | 網路防護 | 網路防護、封鎖攻擊 IP | R3 | ✅ | [T20](r3-network/T20-FlowLogs與E6查詢.md)、[T21](r3-network/T21-NACL封鎖演練.md) |
 | T22 | 月底結算 | AWS Budgets 預算告警 | R1 | ✅ | [預算](docs/evidence/T22-01-budget-list.png)、[設定](docs/evidence/T22-02-budget-details.png)、[告警門檻](docs/evidence/T22-03-alert-thresholds.png) |
-| T23 | 開服準備 | 用老師的範本建事故角色，只授權給上一組 | R7 | ⬜ | |
+| T23 | 開服準備 | 用老師的範本建事故角色，只授權給上一組 | R7 | ⬜ | 老師 12/23 說明：新帳號不能用跨帳號角色，可能改成開一台 EC2 給攻擊方使用，等老師提供權限 |
 | T24 | 月底結算 | 事後報告 | R1 | 🟨 | 範本：[docs/T24-事後報告與演練時間線.md](docs/T24-事後報告與演練時間線.md) |
 | T25 | 開服營運 | 玩家狀態公告 | R1 | 🟨 | 12/22 兩次維護的公告已發布（恢復公告 13:11、15:59）；演練時續用[範本](docs/T25-玩家狀態公告範本.md) |
 
@@ -131,7 +134,7 @@ ls -la /opt/luanti/data/.minetest/worlds/world # 確認世界存檔存在
 ├── monitoring/                        # R5：T12～T15
 ├── r2-host/                           # R2：T02～T05、輔助 T10、伺服器設定檔
 ├── r3-network/                        # R3：T06、T20、T21、E3/E6 手冊
-├── r4-backup/                         # R4：T07（T08～T11 陸續補上）
+├── r4-backup/                         # R4：T07～T11、E4/E5 復原方案
 └── r6-audit/                          # R6：T16～T19
 ```
 
