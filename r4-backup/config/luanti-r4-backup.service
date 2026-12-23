@@ -1,0 +1,12 @@
+[Unit]
+Description=Luanti R4 World Backup to S3
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/usr/local/sbin/luanti-r4-world-backup.sh
+TimeoutStartSec=5min
+Nice=10
