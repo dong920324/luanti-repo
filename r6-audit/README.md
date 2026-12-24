@@ -2,14 +2,14 @@
 
 > 負責：R6 紀錄稽核工程師 ．區域：雪梨 `ap-southeast-2`．主機：`luanti-server`（`i-0e20a6ad26072e203`）
 
-## 進度總覽（2026-12-22 13:00）
+## 進度總覽（2026-12-24 14:30）
 
 | 任務 | 狀態 | 備註 |
 |---|---|---|
 | T16 | ✅ 完成 | 伺服器 log 進 `luanti-server-log`，查得到玩家進出 |
 | T17 | ✅ 完成 | `Luanti / PlayerJoins` 會隨玩家加入增加，已可給 R5 儀表板用 |
 | T18 | ✅ 完成 | 告警演練約 2 分鐘觸發、查得到是誰；2026-12-22 14:25 全組收到 `luanti-alarms` 告警信 |
-| T19 | ✅ 完成 | 查得到誰、幾點刪了備份桶的檔案 |
+| T19 | ✅ 完成 | 查得到誰、幾點刪了備份桶的檔案；加碼建立備份刪除告警 `luanti-alarm-backup-delete` |
 
 ## 任務要求
 
@@ -30,6 +30,8 @@
 | 日誌群組 | `luanti-cloudtrail-log` | CloudTrail 紀錄 |
 | 指標 | `Audit / SecurityGroupChanges` | 安全群組變更次數（T18） |
 | 告警 | `luanti-alarm-sg-change` | 安全群組被改就寄信（T18） |
+| 指標 | `Audit / BackupDeletes` | 備份桶刪除次數（T19 加碼） |
+| 告警 | `luanti-alarm-backup-delete` | 備份被刪就寄信（T19 加碼） |
 
 ## 需要其他角色配合
 
@@ -240,7 +242,20 @@ EOF
 
 > ⚠️ 資料事件**不會**出現在 CloudTrail 的「事件歷史記錄」，只能到 `luanti-cloudtrail-log` 用 Logs Insights 查。
 
-截圖：`T19-01-data-event-selector.png`、`T19-02-data-event-json.png`、`T19-03-data-event-saved.png`、`T19-04-query-who-deleted.png`
+### 加碼：備份刪除告警（E4 用）
+
+E4 原本沒有告警，只能等 R4 自己發現。T19 的資料事件已經送進 `luanti-cloudtrail-log`，照 T18 的做法加篩選條件和告警即可。
+
+1. 日誌群組 `luanti-cloudtrail-log` → **建立指標篩選條件**（名稱 `luanti-backup-delete-filter`）
+2. 篩選模式貼上 [`config/backup-delete-metric-filter.txt`](config/backup-delete-metric-filter.txt)；不用限定桶名，資料事件本來就只記錄備份桶
+3. 命名空間 `Audit`（用現有的）、指標名稱 `BackupDeletes`、值 `1`、預設值 `0`
+4. 勾選篩選條件 → **建立警示**：統計**總和**、期間 **1 分鐘**、條件**大於等於 1**
+5. 其他組態：資料點 1 出於 1、**缺少資料視為良好**
+6. 通知：警示中 → `luanti-alarms`；名稱 `luanti-alarm-backup-delete`；描述寫上「跑 Q3 查是誰、通知 R4 用版本控制救回」；標籤 `Owner = R6`
+
+> ⚠️ 限制：資料事件送進 Logs 約 5 到 10 分鐘，比安全群組告警慢。R4 若用指令刪舊備份會誤報；用 S3 生命週期規則清檔則不會觸發（不算 API 刪除）。
+
+截圖：`T19-01-data-event-selector.png`、`T19-02-data-event-json.png`、`T19-03-data-event-saved.png`、`T19-04-query-who-deleted.png`、`T19-05-backup-delete-filter-pattern.png` ～ `T19-10-backup-alarm-name.png`
 
 ---
 
@@ -260,3 +275,4 @@ EOF
 - ✅ T17 `PlayerJoins` 指標會增加（2026-12-22 12:51 連線後，指標在 04:51 UTC 出現 1）
 - ✅ T18 改安全群組會告警、寄信給全組、查得到是誰
 - ✅ T19 查得到刪除者與時間
+- ✅ 加碼：備份刪除告警 `luanti-alarm-backup-delete` 已建立
