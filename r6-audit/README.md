@@ -221,6 +221,9 @@ EOF
 
 - 我們自己登入主控台：角色是 `AccountFullAccessRole`，工作階段名稱是一串 ID，不是人名
 - 攻擊手切換事故角色進來：角色名稱會是**事故角色的名稱**，一眼就能分出是外部的人
+- 角色名稱是 `CloudFormationRoleManager...`、`sourceIPAddress` 是 `cloudformation.amazonaws.com`：CloudFormation 自動建立或刪除安全群組，不是攻擊，但告警一樣會響
+
+> ⚠️ 查詢不要預先排除 CloudFormation，否則會出現「有告警信、卻查不到是誰」的情況（2026-12-24 15:48、15:50 兩封告警即是如此）。先看全部紀錄再判斷，整理報告時才排除。查詢見 [`config/logs-insights-queries.md`](config/logs-insights-queries.md)。
 - 搭配 `sourceIPAddress` 和時間一起回報
 
 截圖：`evidence/T18-01` ～ `T18-23`
