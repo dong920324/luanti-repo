@@ -1,0 +1,68 @@
+# 24in
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Existing Luanti host luanti-server and its disk, imported into CloudFormation (R2)
+
+# Purpose: bring the existing host and disk under CloudFormation (resource import). No new host or disk is created.
+# Values must match the live host. CloudFormation does not compare them during import, so check them yourself.
+
+# ========== 1. Parameters: IDs of existing resources, kept out of this public file ==========
+Parameters:
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Description: AMI that the host was launched from. Changing it REPLACES the host.
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Subnet that the host is in. Changing it REPLACES the host.
+  GameSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Security group now attached to the host, managed by R3. Check it again right before import.
+  InstanceProfileName:
+    Type: String
+    Default: luanti-ec2-role
+    Description: Instance profile managed by R4. Only its name is recorded here.
+  DiskZone:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: ap-southeast-2b
+    Description: Availability Zone of the host and its disk. It cannot be changed.
+
+Resources:
+  # ========== 2. Existing host: luanti-server ==========
+  GameHost:
+    Type: AWS::EC2::Instance
+    # Keep the host when the stack is deleted
+    DeletionPolicy: Retain
+    # Keep the original host if an update would replace it
+    UpdateReplacePolicy: Retain
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: t3.micro
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds:
+        - !Ref GameSecurityGroupId
+      IamInstanceProfile: !Ref InstanceProfileName
+      Tags:
+        - Key: Name
+          Value: luanti-server
+        - Key: Project
+          Value: luanti-game
+
+  # ========== 3. Existing disk: luanti-server-ebs ==========
+  # Separate from the host on purpose: resizing here changes only the disk; inside GameHost it would replace the host
+  GameDisk:
+    Type: AWS::EC2::Volume
+    # Keep this disk if the stack is deleted or the disk is replaced (the world save is on it)
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      AvailabilityZone: !Ref DiskZone
+      Size: 20
+      VolumeType: gp3
+      Iops: 3000
+      Throughput: 125
+      Encrypted: true
+      Tags:
+        # R4's daily snapshot finds the disk by this name. Do not change it.
+        - Key: Name
+          Value: luanti-server-ebs
+        - Key: Project
+          Value: luanti-game

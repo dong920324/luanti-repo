@@ -1,0 +1,168 @@
+# R2｜把現有主機納入 CloudFormation
+
+> 負責 R2 主機工程師．區域 雪梨 `ap-southeast-2`．完成日期 2026-12-29．對應 Issue #21
+
+## 做了什麼
+
+用 CloudFormation 的**匯入（resource import）**，讓堆疊 `r2-luanti-host` 接管已經在運作的主機和硬碟。沒有建立新主機。
+
+| 資源 | 處理方式 | 負責 |
+|---|---|---|
+| 主機 `luanti-server` | 已匯入，範本裡叫 `GameHost` | R2 |
+| 硬碟 `luanti-server-ebs` | 已匯入，範本裡叫 `GameDisk` | R2 |
+| 固定 IP | 尚未納入 | R2 |
+| 安全群組 | 範本只引用 ID | R3 |
+| IAM 角色、快照排程、兩個 S3 | 不在這份範本管理，角色只引用名稱 | R4 |
+
+範本：[`config/luanti-import.yaml`](config/luanti-import.yaml)。資源 ID 用參數帶入，參數檔不公開。
+
+## 為什麼
+
+- 最初的目標是用範本自動建立主機。
+- 現階段沒有要換機器，所以改用匯入現有主機的方式，學習這個新模式。
+- 匯入不會重建：主機、固定 IP、世界存檔都維持原樣。
+- 之後改設定可以先看變更集，確認會動到什麼再執行。
+
+## 過程（2026-12-29，台灣時間）
+
+| 時間 | 事件 |
+|---|---|
+| 14:17 | 開啟主機的停止保護 |
+| 14:39 | 和 R4 確認分工 |
+| 15:00 | R3 更換主機的安全群組 |
+| 15:02 | R2 進遊戲測試，連線正常 |
+| 15:15 | 世界存檔備份，作為匯入前的備份 |
+| 約 15:17 | 建立變更集 `import-2`，確認清單後刪掉舊的 `import-1` |
+| 15:23 | R1 核對變更集 `import-2` 後同意執行 |
+| 15:25:37 | 開始匯入 |
+| 15:25:43 | 匯入完成，約 7 秒 |
+| 約 15:26 | 設定堆疊政策，執行偏移偵測 |
+| 15:27 | R2 進遊戲測試，連線正常 |
+
+匯入前，範本通過 `cfn-lint` 檢查；另用 Codex 審查，範本不用改，操作說明改了 5 條。
+
+## 怎麼做
+
+以下是當時執行的指令。第 1、3、4 步會改到 AWS，已經執行過，不要重跑。區域 `ap-southeast-2` 已先設定好，所以指令沒有寫出來。
+
+### 1. 建立變更集
+
+只列出會動到什麼，還沒有匯入。
+
+```bash
+aws cloudformation create-change-set --stack-name r2-luanti-host \
+  --change-set-name import-2 --change-set-type IMPORT \
+  --template-body file://luanti-import-2.yaml --parameters file://params.json \
+  --resources-to-import file://resources.json --output yaml
+```
+
+| 參數 | 用途 |
+|---|---|
+| `--template-body` | 範本，內容就是 `config/luanti-import.yaml` |
+| `--change-set-type IMPORT` | 指定這次是匯入，不是建立或更新 |
+| `--parameters` | 範本各參數的值（不公開） |
+| `--resources-to-import` | 指定要匯入哪一台主機、哪一顆硬碟（不公開） |
+
+### 2. 核對變更集
+
+```bash
+aws cloudformation describe-change-set --stack-name r2-luanti-host --change-set-name import-2 \
+  --query '[Status,ExecutionStatus,Changes[].ResourceChange.[Action,LogicalResourceId,PhysicalResourceId]]' \
+  --output text
+```
+
+輸出（資源 ID 已遮）：
+
+```text
+CREATE_COMPLETE   AVAILABLE
+Import            GameDisk         vol-****
+Import            GameHost         i-****
+```
+
+### 3. 執行匯入
+
+```bash
+aws cloudformation execute-change-set --stack-name r2-luanti-host --change-set-name import-2
+```
+
+成功時沒有輸出。之後查詢堆疊狀態，看到 `IMPORT_COMPLETE` 就是完成。
+
+### 4. 加上堆疊政策
+
+第一段允許一般更新，第二段禁止透過堆疊更新換掉或刪除主機和硬碟。
+
+```bash
+aws cloudformation set-stack-policy --stack-name r2-luanti-host \
+  --stack-policy-body '{"Statement":[
+    {"Effect":"Allow","Principal":"*","Action":"Update:*","Resource":"*"},
+    {"Effect":"Deny","Principal":"*","Action":["Update:Replace","Update:Delete"],"Resource":["LogicalResourceId/GameHost","LogicalResourceId/GameDisk"]}]}'
+```
+
+### 5. 偏移偵測
+
+比對範本和主機的實際設定，不會改到主機。
+
+```bash
+ID=$(aws cloudformation detect-stack-drift --stack-name r2-luanti-host \
+  --query StackDriftDetectionId --output text)
+aws cloudformation describe-stack-drift-detection-status --stack-drift-detection-id "$ID" \
+  --query '[DetectionStatus,StackDriftStatus]' --output text
+```
+
+第二條的 `--query` 是依當時的輸出補寫。輸出：
+
+```text
+DETECTION_COMPLETE  IN_SYNC
+```
+
+## 結果
+
+| 檢查 | 結果 | 截圖 |
+|---|---|---|
+| 變更集 | ✅ 2 項匯入，刪除 0、取代 0 | [查看](evidence/R2v2-02-change-set.png) |
+| 堆疊狀態與事件 | ✅ 匯入完成，約 7 秒 | [狀態](evidence/R2v2-03-stack-status.png)、[事件](evidence/R2v2-04-stack-events.png) |
+| 刪除堆疊時的保護 | ✅ 主機和硬碟都設 `Retain`，會保留 | 見範本 |
+| 堆疊政策 | ✅ 禁止換掉或刪除主機和硬碟 | [查看](evidence/R2v2-05-stack-policy.png) |
+| 偏移偵測 | ✅ 兩個資源都是 `IN_SYNC` | [查看](evidence/R2v2-06-drift.png) |
+| 主機狀態 | ✅ 匯入時沒有重開（啟動時間 13:35，早於匯入），停止保護已開啟 | [查看](evidence/R2v2-07-host.png) |
+| 遊戲連線 | ✅ 15:27 正常，伺服器已連續運作 1 小時 51 分 | [查看](evidence/R2v2-01-game-after-import.png) |
+
+截圖說明：
+
+- 02～07 是把真實的指令和輸出排成終端畫面的圖，不是直接截視窗。
+- 02 是執行前 15:25:25 的當時輸出；執行後 AWS 已查不到這個變更集。
+- 03～07 是 15:28 用唯讀指令重查的結果。
+- 圖中 AWS 回傳的時間是 UTC，台灣時間要加 8 小時。
+
+## 之後怎麼改主機設定
+
+1. 改 `config/luanti-import.yaml`，不要直接在主控台改。
+2. 建立更新用的變更集，參數沿用原本的值（下列指令尚未實測）：
+
+   ```bash
+   aws cloudformation create-change-set --region ap-southeast-2 \
+     --stack-name r2-luanti-host --change-set-name update-1 --change-set-type UPDATE \
+     --template-body file://config/luanti-import.yaml \
+     --parameters ParameterKey=AmiId,UsePreviousValue=true \
+       ParameterKey=SubnetId,UsePreviousValue=true \
+       ParameterKey=GameSecurityGroupId,UsePreviousValue=true \
+       ParameterKey=InstanceProfileName,UsePreviousValue=true \
+       ParameterKey=DiskZone,UsePreviousValue=true
+   ```
+
+3. 看變更集的「取代」（Replacement）欄。`True` 或 `Conditional` 都不要執行。
+4. 確認沒問題再執行，完成後重做一次偏移偵測。
+
+| 要改的項目 | 注意 |
+|---|---|
+| 主機規格 | 會停機，先在群組約時間 |
+| 安全群組 | 由 R3 管理，更換後要一起更新參數 |
+| 硬碟的 `Name` 標籤 | 不要改，R4 的每日快照用它找硬碟 |
+| 映像檔、子網路 | 不要改，會變成換一台主機 |
+
+## 待辦
+
+- [ ] 固定 IP 納入堆疊，另外約時間
+- [ ] R1 驗收 Issue #21
+
+<!-- 24in -->
