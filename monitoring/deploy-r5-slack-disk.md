@@ -1,125 +1,121 @@
-# R5 部署手冊：SNS → Slack 轉發與硬碟告警（Issue #23）
+# R5 部署與驗收手冊：SNS（通知服務）→ Slack（群組通知）
 
-本手冊對應 GitHub Issue #23，提供兩份獨立且不覆蓋既有資源的 CloudFormation 範本：
-- `slack-notifier.yaml`：訂閱既有 SNS Topic（`luanti-alarms`），將所有綁定該 Topic 的告警（心跳、記憶體、防火牆、備份刪除、硬碟）轉發至 Slack；Webhook 存放在 AWS SSM Parameter Store（`SecureString`），不進公開 Repo。
-- `disk-alarm.yaml`：新增根磁碟用量過高告警 `luanti-disk-high`（`CWAgent / disk_used_percent`，`path=/`、`fstype=xfs`，`>= 80%`、`60s × 1/1`、`missing=notBreaching`）。
+對應 Issue #23 / PR #27。既有正式環境已部署，以下指令僅供重建、變更審查與回滾；未經 R1 同意不得執行變更、發送真實通知或停止主機。
 
-所有操作皆建議在 **AWS CloudShell（雪梨區 `ap-southeast-2`）** 執行，並先用 `--no-execute-changeset` 檢查變更集。
-
----
-
-## 步驟 1：先唯讀檢查現有 4 個告警與 SNS Topic
+## 步驟 1：確認既有 CloudWatch（監控服務）五個告警與 SNS Topic（通知主題）
 
 ```bash
 export AWS_DEFAULT_REGION=ap-southeast-2
-
-# 1. 查看所有現有告警的週期、評估次數與 SNS 綁定
 aws cloudwatch describe-alarms \
   --query 'MetricAlarms[].[AlarmName,StateValue,Period,EvaluationPeriods,DatapointsToAlarm,AlarmActions[0]]' \
   --output table
-
-# 2. 取得 luanti-alarms SNS Topic ARN（存在目前 session 變數，不印到截圖）
 SNS_ARN=$(aws sns list-topics --query "Topics[?ends_with(TopicArn, ':luanti-alarms')].TopicArn | [0]" --output text)
-echo "SNS_ARN 已取得：${SNS_ARN:+OK}"
 ```
 
-> 若查到「防火牆」或「備份刪除」告警的 `AlarmActions` 還沒指到 `luanti-alarms`，請先與 R6 / R1 確認後再補上同一 SNS Topic，即可自動一起收到 Slack 通知。
+五個告警：心跳、記憶體、根磁碟、防火牆變更、備份刪除。既有 `luanti-r5-monitor` 負責前兩項；`r5-slack-notifier` 負責其餘三項。
 
----
+## 步驟 2：確認共用 SSM Parameter Store（參數儲存庫）
 
-## 步驟 2：將 Slack Webhook 存入 SSM 加密參數（SecureString）
-
-不要把 Webhook 貼到 GitHub、Slack 群組或截圖裡，用 `read -rsp` 隱藏輸入：
+現有兩條通知管線共用 `/luanti/r5/slack`（SecureString 加密字串）。只確認中繼資料，不顯示 Webhook（通知網址），不可覆寫或刪除共用參數。
 
 ```bash
-read -rsp "貼上 Slack Incoming Webhook URL（不會顯示在畫面）: " SLACK_WEBHOOK
-echo ""
-
-aws ssm put-parameter \
-  --name "/luanti/r5/slack-webhook" \
-  --type "SecureString" \
-  --value "$SLACK_WEBHOOK" \
-  --overwrite
-
-unset SLACK_WEBHOOK
+aws ssm describe-parameters \
+  --parameter-filters "Key=Name,Option=Equals,Values=/luanti/r5/slack" \
+  --query 'Parameters[].[Name,Type]' --output table
 ```
 
----
+若參數不存在或類型不符，先與 R1 確認；不要自行建立替代參數或公開 Webhook。
 
-## 步驟 3：部署 SNS → Lambda → Slack（先看變更集再執行）
+## 步驟 3：部署 SNS → Lambda（無伺服器函式）→ Slack
 
-先把 `slack-notifier.yaml` 上傳到 CloudShell，執行：
+先將版本審查通過的 `slack-notifier.yaml` 放到 CloudShell（雲端命令列）。經批准後，先建立 Change Set（變更集）而不執行：
 
 ```bash
-# 先產生變更集檢查（不會立刻建立資源）
 aws cloudformation deploy \
   --stack-name r5-slack-notifier \
   --template-file slack-notifier.yaml \
   --capabilities CAPABILITY_IAM \
   --parameter-overrides \
     SnsTopicArn="$SNS_ARN" \
-    SlackWebhookParamName="/luanti/r5/slack-webhook" \
+    SlackWebhookParamName="/luanti/r5/slack" \
+    SkipAlarms="luanti-server-heartbeat,luanti-memory-high" \
+    BackupBucketName="" \
   --no-execute-changeset
 ```
 
-到 AWS Console → CloudFormation → `r5-slack-notifier` → Change sets 確認沒有異常後，拿掉 `--no-execute-changeset` 再跑一次正式部署。
+`SkipAlarms` 排除已由既有管線通知的心跳與記憶體告警，避免重複通知。`BackupBucketName` 在 R4/R1 確認前維持空白（停用直接 S3 事件轉發）。在 CloudFormation（基礎設施範本服務）確認變更集無非預期資源替換，經批准才執行。不要重複建立通知管線。
 
-### 測試 Slack 通知（不會停機、不會改告警）
+### 真實通知驗收（須另取得同意）
+
+下列指令會對共用主題的訂閱者發送測試訊息，不是離線演練；全組確認後才執行一次：
 
 ```bash
-aws sns publish \
-  --topic-arn "$SNS_ARN" \
-  --subject "[R5 測試] Luanti SNS → Slack 轉發驗證" \
-  --message "這是 R5 告警轉發測試訊息，確認透過 SSM 加密參數送達 Slack。"
+aws sns publish --topic-arn "$SNS_ARN" \
+  --subject "[R5 TEST] SNS to Slack" \
+  --message "[R5 TEST] Approved notification test; no real incident."
 ```
 
-確認 `#luanti-測試` 收到訊息後，**截圖並遮蔽任何敏感資訊**，補貼到 GitHub Issue #23！
+確認 Slack `#luanti-測試`，遮蔽敏感資料後才記錄證據，不預填實測時間。
 
----
+## 步驟 4：根磁碟告警 `luanti-disk-high`
 
-## 步驟 4：部署硬碟告警 `luanti-disk-high`
+CloudWatch Agent（監控代理程式）CWAgent / disk_used_percent，path=/、fstype=xfs、>=80%、60 秒 × 1/1、missing=notBreaching。
 
 ```bash
-# 取得 Luanti 主機 InstanceId（不印出截圖）
 INSTANCE_ID=$(aws ec2 describe-instances \
   --filters "Name=tag:Name,Values=luanti-server" "Name=instance-state-name,Values=pending,running,stopping,stopped" \
   --query 'Reservations[0].Instances[0].InstanceId' --output text)
-echo "INSTANCE_ID 已取得：${INSTANCE_ID:+OK}"
-
-# 先產生變更集檢查
 aws cloudformation deploy \
   --stack-name r5-disk-alarm \
   --template-file disk-alarm.yaml \
-  --parameter-overrides \
-    InstanceId="$INSTANCE_ID" \
-    SnsTopicArn="$SNS_ARN" \
-    DiskThreshold=80 \
+  --parameter-overrides InstanceId="$INSTANCE_ID" SnsTopicArn="$SNS_ARN" DiskThreshold=80 \
   --no-execute-changeset
 ```
 
-確認變更集只會新增 `luanti-disk-high` 後，拿掉 `--no-execute-changeset` 正式部署，並確認新告警狀態為 `OK`（主機開機後）。
+經批准才執行變更；確認指標有資料且告警結果正確，不以 OK 狀態單獨判定指標一定有資料。
 
----
-
-## 步驟 5：確認心跳與記憶體告警為 `60s × 1/1`（修改前先備份）
+## 步驟 5：確認心跳與記憶體告警 60 秒 × 1/1
 
 ```bash
-# 先備份原設定到本機暫存檔
 aws cloudwatch describe-alarms \
   --alarm-names luanti-server-heartbeat luanti-memory-high \
-  --output json > /tmp/r5-alarms-backup.json
+  --query 'MetricAlarms[].[AlarmName,Period,EvaluationPeriods,DatapointsToAlarm,StateValue]' \
+  --output table
 ```
 
-若 `luanti-memory-high` 仍為 `2/2`，在 CloudWatch Console 或 CLI 僅將 `EvaluationPeriods` 與 `DatapointsToAlarm` 改為 `1`（保留原本主機維度、80% 門檻、`missing=notBreaching` 與 `luanti-alarms` SNS）。
+既有告警已調整，無需重複修改。若發現差異，先與 R1 確認並保存原設定。
 
----
+## 步驟 6：S3（物件儲存）備份刪除直接通知 — 待 R4、R1 確認
 
-## 清理與退回方式
+- R4 提供實際備份儲存桶名稱、擁有者帳號、區域、版本控制及刪除事件種類；R6 確認既有備份刪除告警是否與直接事件重疊。
+- R5 新增解析器只接受設定的儲存桶及同區域刪除事件；摘要不列出物件名稱、IP、帳號或身份。S3 TestEvent（通知設定測試）與刪除事件分開呈現；未設定 BackupBucketName 不轉發 S3 事件。
+- R1 同意後才備份現有 SNS Topic Policy（主題政策），只在原有政策附加以下最小權限聲明；不可覆蓋其他聲明。三個占位符須確認後替換，以下僅草案，不能直接部署。
 
-若課程結束或需要退回，直接刪除兩個 CloudFormation Stack 與 SSM 參數即可，不影響既有主機、Email 訂閱或其他組員告警：
+```json
+{
+  "Sid": "AllowConfirmedR4BackupBucket",
+  "Effect": "Allow",
+  "Principal": {"Service": "s3.amazonaws.com"},
+  "Action": "sns:Publish",
+  "Resource": "<CONFIRMED_SNS_TOPIC_ARN>",
+  "Condition": {
+    "ArnEquals": {"aws:SourceArn": "<CONFIRMED_BUCKET_ARN>"},
+    "StringEquals": {"aws:SourceAccount": "<CONFIRMED_BUCKET_OWNER_ACCOUNT>"}
+  }
+}
+```
+
+- 確認 SNS 主題與 S3 儲存桶同區域；若 SNS 啟用 KMS（金鑰管理服務）加密，另確認金鑰政策是否允許 S3 發布，不任意關閉加密。
+- 經批准後才協調 R4 設定 Event Notification（事件通知），保留既有通知；生命週期自動刪除需選用相符的事件。先審閱步驟 3 的變更集，將 BackupBucketName 改成已確認名稱後才部署。
+- 從儲存庫根目錄執行離線測試：`python -m unittest discover -s monitoring -p 'test_slack_notifier_s3.py' -v`。真實通知驗收須另外取得同意，不刪除正式備份。
+
+## 清理與回滾
+
+僅在 R1 確認演練結束並批准後，才可移除本次建立的兩個 Stack（堆疊）。先協調 R4 移除新增的 S3 事件通知及原政策中本次新增的權限聲明；不得改動 R6 或既有通知管線。
 
 ```bash
 aws cloudformation delete-stack --stack-name r5-disk-alarm
 aws cloudformation delete-stack --stack-name r5-slack-notifier
-aws ssm delete-parameter --name "/luanti/r5/slack-webhook"
 ```
+
+保留既有 `luanti-r5-monitor`、共用 `luanti-alarms`、Email（電子郵件）訂閱及 `/luanti/r5/slack`。不要停止主機或刪除共用參數。

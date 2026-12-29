@@ -23,6 +23,14 @@ Parameters:
       Optional comma-separated CloudWatch alarm names already handled by another notifier
       (e.g. luanti-server-heartbeat,luanti-memory-high) to avoid duplicate Slack posts.
 
+  BackupBucketName:
+    Type: String
+    Default: ""
+    AllowedPattern: "(|[a-z0-9][a-z0-9.-]{1,61}[a-z0-9])"
+    Description: >-
+      Exact R4 backup bucket name, confirmed before activation. Empty disables
+      S3-specific Slack forwarding. This parameter does not grant SNS publish permission.
+
 Resources:
   NotifierLogGroup:
     Type: AWS::Logs::LogGroup
@@ -67,6 +75,8 @@ Resources:
         Variables:
           WEBHOOK_PARAM: !Ref SlackWebhookParamName
           SKIP_ALARMS: !Ref SkipAlarms
+          BACKUP_BUCKET_NAME: !Ref BackupBucketName
+          EXPECTED_REGION: !Ref AWS::Region
       Code:
         ZipFile: |
           import json
@@ -104,22 +114,116 @@ Resources:
                   return str(raw_ts)
 
 
-          def format_sns_record(sns):
+          S3_EVENT_LABEL = {
+              "ObjectRemoved:Delete": "物件刪除",
+              "ObjectRemoved:DeleteMarkerCreated": "建立刪除標記",
+              "LifecycleExpiration:Delete": "生命週期到期刪除",
+              "LifecycleExpiration:DeleteMarkerCreated": "生命週期建立刪除標記",
+          }
+
+
+          def safe_s3_time(raw_ts):
+              # S3 event times must be valid timezone-aware timestamps; never return raw input.
+              if not isinstance(raw_ts, str) or len(raw_ts) > 40:
+                  return "未知時間"
+              try:
+                  value = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+                  if value.tzinfo is None:
+                      return "未知時間"
+                  return value.astimezone(TW).strftime("%Y-%m-%d %H:%M:%S (UTC+8)")
+              except (ValueError, OverflowError):
+                  return "未知時間"
+
+
+          def slack_safe(value, limit):
+              # Preserve readable existing messages while removing common account/key values
+              # and preventing Slack mentions/link markup from the incoming text.
+              if not isinstance(value, str):
+                  return ""
+              value = re.sub(r"https://hooks[.]slack[.]com/services/[^\s<>]+", "[已遮蔽 Webhook（通知憑證）]", value)
+              value = re.sub(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b", "[已遮蔽金鑰 ID]", value)
+              value = re.sub(r"(?<!\d)\d{12}(?!\d)", "[已遮蔽帳號]", value)
+              return value[:limit].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+          def is_s3_envelope(data):
+              if not isinstance(data, dict):
+                  return False
+              # Records-shaped payloads are never forwarded as raw JSON, even if malformed.
+              return "Records" in data or data.get("Service") == "Amazon S3" or data.get("Event") == "s3:TestEvent"
+
+
+          def format_s3_event(data, backup_bucket, region):
+              # Fail closed until R4 confirms the exact name; omit raw keys, ARNs, IPs and identities.
+              if not backup_bucket or not region:
+                  return None
+              if data.get("Event") == "s3:TestEvent":
+                  if data.get("Service") != "Amazon S3" or data.get("Bucket") != backup_bucket:
+                      return None
+                  when = safe_s3_time(data.get("Time"))
+                  return f"*🔔 S3 通知設定測試*\n• 來源：R4 備份儲存桶\n• 時間：{when}\n• 此事件是通知測試，沒有刪除備份。"
+              records = data.get("Records")
+              if not isinstance(records, list):
+                  return None
+              counts, times = {}, []
+              ignored = 0
+              for record in records:
+                  if not isinstance(record, dict) or record.get("eventSource") != "aws:s3":
+                      ignored += 1
+                      continue
+                  s3 = record.get("s3")
+                  bucket = s3.get("bucket") if isinstance(s3, dict) else None
+                  if not isinstance(bucket, dict) or bucket.get("name") != backup_bucket or record.get("awsRegion") != region:
+                      ignored += 1
+                      continue
+                  event_name = record.get("eventName")
+                  if not isinstance(event_name, str) or event_name not in S3_EVENT_LABEL:
+                      ignored += 1
+                      continue
+                  counts[event_name] = counts.get(event_name, 0) + 1
+                  when = safe_s3_time(record.get("eventTime"))
+                  if when != "未知時間":
+                      times.append(when)
+              if not counts:
+                  return None
+              total = sum(counts.values())
+              lines = ["*⚠️ S3 備份刪除事件*", "• 來源：R4 備份儲存桶",
+                       f"• 事件筆數：{total}（通知可能重送；非唯一物件數）"]
+              for k, label in S3_EVENT_LABEL.items():
+                  if k in counts:
+                      lines.append(f"• {label}：{counts[k]}")
+              if times:
+                  first, last = min(times), max(times)
+                  lines.append("• 事件時間：" + (first if first == last else first + " ～ " + last))
+              if len(times) < total:
+                  lines.append(f"• {total-len(times)} 筆事件時間待查")
+              if ignored:
+                  lines.append(f"• 忽略未核准或非刪除資料：{ignored} 筆")
+              lines.append("• 請 R4／R6 核對；刪除標記不代表資料實體已永久刪除。")
+              return "\n".join(lines)
+
+
+          def format_sns_record(sns, backup_bucket="", region="ap-southeast-2"):
               subject = sns.get("Subject") or "AWS SNS 通知"
               raw_msg = sns.get("Message") or ""
+              if not isinstance(raw_msg, str):
+                  return None
               try:
                   data = json.loads(raw_msg)
-              except Exception:
+              except (ValueError, TypeError):
                   data = None
 
+              if is_s3_envelope(data):
+                  return format_s3_event(data, backup_bucket, region)
+
               if isinstance(data, dict) and "AlarmName" in data:
-                  state = data.get("NewStateValue", "UNKNOWN")
-                  old_state = data.get("OldStateValue", "UNKNOWN")
+                  state = slack_safe(data.get("NewStateValue", "UNKNOWN"), 40)
+                  old_state = slack_safe(data.get("OldStateValue", "UNKNOWN"), 40)
                   title = STATE_LABEL.get(state, state)
-                  alarm_name = data.get("AlarmName", "unknown-alarm")
-                  desc = data.get("AlarmDescription") or ""
-                  reason = data.get("NewStateReason") or ""
-                  when = to_tw_time(data.get("StateChangeTime"))
+                  alarm_name = slack_safe(data.get("AlarmName", "unknown-alarm"), 200)
+                  desc = slack_safe(data.get("AlarmDescription") or "", 400)
+                  reason = slack_safe(data.get("NewStateReason") or "", 400)
+                  when = safe_s3_time(data.get("StateChangeTime"))
                   lines = [
                       f"*{title}*",
                       f"• 告警名稱：`{alarm_name}`",
@@ -129,11 +233,17 @@ Resources:
                   if desc:
                       lines.append(f"• 說明：{desc}")
                   if reason:
-                      lines.append(f"• 原因：{reason[:400]}")
+                      lines.append(f"• 原因：{reason}")
                   return "\n".join(lines)
 
-              when = to_tw_time(sns.get("Timestamp"))
-              return f"*🔔 {subject}*\n• 時間：{when}\n• 內容：{raw_msg[:600]}"
+              # Do not leak arbitrary structured/malformed S3 JSON; retain plain-text R3 messages.
+              if isinstance(data, (dict, list)) or raw_msg.lstrip().startswith(("{", "[")) and (
+                  raw_msg.lstrip().startswith("{") or '"eventSource"' in raw_msg or '"Records"' in raw_msg
+                  or "s3:TestEvent" in raw_msg or "aws:s3" in raw_msg
+              ):
+                  return None
+              when = safe_s3_time(sns.get("Timestamp"))
+              return f"*🔔 {slack_safe(subject, 120)}*\n• 時間：{when}\n• 內容：{slack_safe(raw_msg, 600)}"
 
 
           def post_slack(webhook_url, text):
@@ -182,7 +292,12 @@ Resources:
                   if should_skip(sns, skip_set):
                       skipped += 1
                       continue
-                  text = format_sns_record(sns)
+                  text = format_sns_record(
+                      sns, os.environ.get("BACKUP_BUCKET_NAME", ""), os.environ.get("EXPECTED_REGION", "")
+                  )
+                  if text is None:
+                      skipped += 1
+                      continue
                   post_slack(webhook_url, text)
                   sent += 1
               return {"sent": sent, "skipped": skipped}
