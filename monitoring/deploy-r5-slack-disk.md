@@ -87,6 +87,7 @@ aws cloudwatch describe-alarms \
 
 ## 步驟 6：S3（物件儲存）備份刪除直接通知 — 待 R4、R1 確認
 
+- 依 12/29 17:50 R4 回覆，確認雪梨區，備份桶與 SNS 同帳戶；只接受刪除標記建立事件（ObjectRemoved:DeleteMarkerCreated）與 backups/ 路徑，其他刪除或生命週期事件不轉發。實際桶名和帳戶仍須各自確認；R4 回報 R6 同意保留兩種通知比較延遲，不得停用既有稽核告警。
 - R4 提供實際備份儲存桶名稱、擁有者帳號、區域、版本控制及刪除事件種類；R6 確認既有備份刪除告警是否與直接事件重疊。
 - R5 新增解析器只接受設定的儲存桶及同區域刪除事件；摘要不列出物件名稱、IP、帳號或身份。S3 TestEvent（通知設定測試）與刪除事件分開呈現；未設定 BackupBucketName 不轉發 S3 事件。
 - R1 同意後才備份現有 SNS Topic Policy（主題政策），只在原有政策附加以下最小權限聲明；不可覆蓋其他聲明。三個占位符須確認後替換，以下僅草案，不能直接部署。
@@ -106,7 +107,7 @@ aws cloudwatch describe-alarms \
 ```
 
 - 確認 SNS 主題與 S3 儲存桶同區域；若 SNS 啟用 KMS（金鑰管理服務）加密，另確認金鑰政策是否允許 S3 發布，不任意關閉加密。
-- 經批准後才協調 R4 設定 Event Notification（事件通知），保留既有通知；生命週期自動刪除需選用相符的事件。先審閱步驟 3 的變更集，將 BackupBucketName 改成已確認名稱後才部署。
+- 經批准後才協調 R4 設定 Event Notification（事件通知），保留既有通知；事件只選 s3:ObjectRemoved:DeleteMarkerCreated，前綴只選 backups/。先審閱步驟 3 的變更集，將 BackupBucketName 改成已確認名稱後才部署。
 - 從儲存庫根目錄執行離線測試：`python -m unittest discover -s monitoring -p 'test_slack_notifier_s3.py' -v`。真實通知驗收須另外取得同意，不刪除正式備份。
 
 ## 清理與回滾

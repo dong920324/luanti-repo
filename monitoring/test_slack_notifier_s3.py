@@ -22,12 +22,12 @@ def sns(value):
     return {"Subject": "Synthetic test", "Message": json.dumps(value), "Timestamp": TS}
 
 
-def record(kind="ObjectRemoved:Delete", bucket=BUCKET, region=REGION):
+def record(kind="ObjectRemoved:DeleteMarkerCreated", bucket=BUCKET, region=REGION, key="backups%2FSECRET_BACKUP_KEY"):
     return {
         "eventSource": "aws:s3", "awsRegion": region, "eventTime": TS,
         "eventName": kind, "userIdentity": {"principalId": "SECRET_IDENTITY"},
         "requestParameters": {"sourceIPAddress": "192.0.2.45"},
-        "s3": {"bucket": {"name": bucket}, "object": {"key": "SECRET_BACKUP_KEY"}},
+        "s3": {"bucket": {"name": bucket}, "object": {"key": key}},
     }
 
 
@@ -46,11 +46,18 @@ class OfflineTest(unittest.TestCase):
         for secret in ["SECRET_BACKUP_KEY", "SECRET_IDENTITY", "192.0.2.45", BUCKET]:
             self.assertNotIn(secret, result)
 
-    def test_multiple_supported_events(self):
-        kinds = list(module.S3_EVENT_LABEL)
-        result = self.fmt({"Records": [record(k) for k in kinds]})
-        for label in module.S3_EVENT_LABEL.values():
-            self.assertIn(label, result)
+    def test_only_delete_marker(self):
+        for kind in ("ObjectRemoved:Delete", "LifecycleExpiration:Delete",
+                     "LifecycleExpiration:DeleteMarkerCreated", "ObjectCreated:Put"):
+            self.assertIsNone(self.fmt({"Records": [record(kind)]}))
+        self.assertIsNotNone(self.fmt({"Records": [record()]}))
+
+    def test_backup_prefix_only(self):
+        for key in ("other/backup", "backups-other/file", "BACKUPS/file", None,
+                    "backups%252Ffile"):
+            self.assertIsNone(self.fmt({"Records": [record(key=key)]}))
+        for key in ("backups/file", "backups%2Ffile", "backups%2Ffile+name"):
+            self.assertIsNotNone(self.fmt({"Records": [record(key=key)]}))
 
     def test_testevent_separate(self):
         result = self.fmt({"Service": "Amazon S3", "Event": "s3:TestEvent",

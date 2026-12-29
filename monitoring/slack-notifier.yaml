@@ -28,7 +28,8 @@ Parameters:
     Default: ""
     AllowedPattern: "(|[a-z0-9][a-z0-9.-]{1,61}[a-z0-9])"
     Description: >-
-      Exact R4 backup bucket name, confirmed before activation. Empty disables
+      Exact R4 backup bucket name, confirmed before activation. Only delete marker
+      creation under backups/ is forwarded. Empty disables
       S3-specific Slack forwarding. This parameter does not grant SNS publish permission.
 
 Resources:
@@ -83,6 +84,7 @@ Resources:
           import os
           import re
           import urllib.request
+          from urllib.parse import unquote_plus
           from datetime import datetime, timedelta, timezone
 
           TW = timezone(timedelta(hours=8))
@@ -115,10 +117,7 @@ Resources:
 
 
           S3_EVENT_LABEL = {
-              "ObjectRemoved:Delete": "物件刪除",
               "ObjectRemoved:DeleteMarkerCreated": "建立刪除標記",
-              "LifecycleExpiration:Delete": "生命週期到期刪除",
-              "LifecycleExpiration:DeleteMarkerCreated": "生命週期建立刪除標記",
           }
 
 
@@ -178,6 +177,11 @@ Resources:
                       continue
                   event_name = record.get("eventName")
                   if not isinstance(event_name, str) or event_name not in S3_EVENT_LABEL:
+                      ignored += 1
+                      continue
+                  obj = s3.get("object")
+                  key = obj.get("key") if isinstance(obj, dict) else None
+                  if not isinstance(key, str) or not unquote_plus(key).startswith("backups/"):
                       ignored += 1
                       continue
                   counts[event_name] = counts.get(event_name, 0) + 1
