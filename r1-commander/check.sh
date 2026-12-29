@@ -3,7 +3,6 @@
 # 用法：在 AWS CloudShell 執行  bash check.sh
 export AWS_DEFAULT_REGION="${LUANTI_REGION:-ap-southeast-2}" AWS_PAGER=""
 SERVER="${LUANTI_SERVER:-luanti-server}"
-SG="${LUANTI_SG:-luanti-game-sg}"
 BUCKET="${LUANTI_BUCKET:-luanti-world-backup-r4-20261222}"
 PORT=30000
 BAD=0
@@ -34,9 +33,18 @@ fi
 if [ -n "$ID" ] && ask "停止保護" aws ec2 describe-instance-attribute --instance-id "$ID" --attribute disableApiStop --query 'DisableApiStop.Value'; then
   if [ "$OUT" = True ]; then ok "停止保護：已開啟"; else warn "停止保護：沒有開（找 R2）"; fi
 fi
+if [ -n "$ID" ] && ask "終止保護" aws ec2 describe-instance-attribute --instance-id "$ID" --attribute disableApiTermination --query 'DisableApiTermination.Value'; then
+  if [ "$OUT" = True ]; then ok "終止保護：已開啟"; else warn "終止保護：沒有開（找 R2）"; fi
+fi
 
-# 3. 防火牆
-if ask "防火牆" aws ec2 describe-security-groups --filters "Name=group-name,Values=$SG" \
+# 3. 防火牆（查主機現在實際掛的安全群組，換群組也不用改這裡）
+SG=""
+if [ -n "$ID" ] && ask "防火牆" aws ec2 describe-instances --instance-ids "$ID" \
+     --query 'Reservations[].Instances[].SecurityGroups[].GroupId | join(`,`, @)'; then
+  SG="$OUT"
+  [ -n "$SG" ] || warn "防火牆：主機沒有掛安全群組（找 R3）"
+fi
+if [ -n "$SG" ] && ask "防火牆" aws ec2 describe-security-groups --filters "Name=group-id,Values=$SG" \
      --query "SecurityGroups[].IpPermissions[?IpProtocol=='udp' && FromPort<=\`$PORT\` && ToPort>=\`$PORT\`][].IpRanges[].CidrIp"; then
   if [ -n "$OUT" ]; then ok "防火牆：UDP $PORT 開放給 $(echo $OUT)"; else warn "防火牆：沒有 UDP $PORT 的規則（找 R3）"; fi
 fi
