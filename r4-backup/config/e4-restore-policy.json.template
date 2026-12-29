@@ -1,0 +1,18 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListBackupVersions",
+      "Effect": "Allow",
+      "Action": "s3:ListBucketVersions",
+      "Resource": "arn:aws:s3:::<BACKUP_BUCKET>",
+      "Condition": { "StringLike": { "s3:prefix": "backups/*" } }
+    },
+    {
+      "Sid": "CheckRestoredObjectAndRemoveDeleteMarker",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:DeleteObjectVersion"],
+      "Resource": "arn:aws:s3:::<BACKUP_BUCKET>/backups/*"
+    }
+  ]
+}

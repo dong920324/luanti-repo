@@ -1,0 +1,147 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: luanti-game R4 step 1 - import the existing T07-T11 resources exactly as they are. An import may not add outputs, so step 2 adds them.
+
+Parameters:
+  BackupBucketName:
+    Type: String
+  MediaBucketName:
+    Type: String
+  SnapshotRoleArn:
+    Type: String
+    Description: Existing default DLM role. It is referenced, not managed here.
+  VolumeNameTag:
+    Type: String
+    Default: luanti-server-ebs
+
+Resources:
+  # ---------- T07: host role, already attached to luanti-server ----------
+  HostRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: luanti-ec2-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref BackupWritePolicy
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/CloudWatchAgentServerPolicy"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+
+  HostInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      InstanceProfileName: luanti-ec2-role
+      Roles: [!Ref HostRole]
+
+  BackupWritePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ManagedPolicyName: luanti-s3-backup-policy
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: UploadLuantiWorldBackup
+            Effect: Allow
+            Action: ["s3:PutObject", "s3:AbortMultipartUpload"]
+            Resource: !Sub "arn:${AWS::Partition}:s3:::${BackupBucketName}/backups/*"
+
+  # ---------- T08 + T11: world backups ----------
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref BackupBucketName
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: luanti-r4-backup-lifecycle
+            Status: Enabled
+            Prefix: backups/
+            ObjectSizeGreaterThan: "1048576"
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+      Tags:
+        - { Key: Project, Value: luanti-game }
+        - { Key: Name, Value: luanti-game-backup }
+
+  # ---------- T10: public read-only media ----------
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref MediaBucketName
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        # Public read is granted by the bucket policy below, to media/* only.
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+      Tags:
+        - { Key: Project, Value: luanti-game }
+        - { Key: Name, Value: !Ref MediaBucketName }
+
+  MediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket: !Ref MediaBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowPublicMediaReadOverHTTPS
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "arn:${AWS::Partition}:s3:::${MediaBucketName}/media/*"
+            Condition:
+              Bool: { "aws:SecureTransport": "true" }
+
+  # ---------- T09: EBS snapshots ----------
+  SnapshotPolicy:
+    Type: AWS::DLM::LifecyclePolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: luanti-r4-ebs-snapshot-policy
+      State: ENABLED
+      ExecutionRoleArn: !Ref SnapshotRoleArn
+      PolicyDetails:
+        PolicyType: EBS_SNAPSHOT_MANAGEMENT
+        ResourceTypes: [VOLUME]
+        TargetTags:
+          - { Key: Name, Value: !Ref VolumeNameTag }
+        Schedules:
+          - Name: luanti-daily-snapshot
+            CopyTags: true
+            CreateRule:
+              Location: CLOUD
+              Interval: 24
+              IntervalUnit: HOURS
+              Times: ["09:00"] # UTC, 17:00 in Taipei
+            RetainRule:
+              Count: 7

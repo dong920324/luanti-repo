@@ -9,3 +9,7 @@
 - T11：s3-lifecycle.json.template
 
 正式匯出先檢查是否含密碼、Access Key、Session Token、AWS Account ID、個資或私有設定。禁止提交憑證與資料庫。
+
+- 匯入 CloudFormation：r4-import-resources.json.template（匯入對照檔，實際名稱由 scripts/adopt-r4.py 執行時填入，不寫進 repo）
+- E4：e4-restore-policy.json.template（半自動復原的專用身分，尚未在 AWS 驗證；不要附加到主機角色）
+- E5：restore-e5-policy.json.template（還原人員的臨時權限，須填到期時間，尚未在 AWS 驗證；不要附加到主機角色）

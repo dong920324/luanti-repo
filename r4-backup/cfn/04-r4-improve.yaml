@@ -1,0 +1,194 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: luanti-game R4 step 2 - the imported T07-T11 resources plus hourly snapshots and optional deletion notices.
+
+Parameters:
+  BackupBucketName:
+    Type: String
+  MediaBucketName:
+    Type: String
+  SnapshotRoleArn:
+    Type: String
+    Description: Existing default DLM role. It is referenced, not managed here.
+  VolumeNameTag:
+    Type: String
+    Default: luanti-server-ebs
+  HourlySnapshotStart:
+    Type: String
+    Default: "00:30"
+    AllowedPattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    Description: UTC start time of the hourly snapshot schedule.
+  HourlySnapshotCount:
+    Type: Number
+    Default: 24
+    MinValue: 1
+    MaxValue: 1000
+  BackupDeleteTopicArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]+$"
+    Description: Standard SNS topic of R5 for direct backup-deletion notices. Empty turns the notices off.
+
+Conditions:
+  NotifyBackupDelete: !Not [!Equals [!Ref BackupDeleteTopicArn, ""]]
+
+Resources:
+  # ---------- T07: host role, already attached to luanti-server ----------
+  HostRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: luanti-ec2-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref BackupWritePolicy
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/CloudWatchAgentServerPolicy"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+
+  HostInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      InstanceProfileName: luanti-ec2-role
+      Roles: [!Ref HostRole]
+
+  BackupWritePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ManagedPolicyName: luanti-s3-backup-policy
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: UploadLuantiWorldBackup
+            Effect: Allow
+            Action: ["s3:PutObject", "s3:AbortMultipartUpload"]
+            Resource: !Sub "arn:${AWS::Partition}:s3:::${BackupBucketName}/backups/*"
+
+  # ---------- T08 + T11: world backups ----------
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref BackupBucketName
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      # E4: S3 tells SNS directly when a backup is deleted, without waiting for CloudTrail.
+      NotificationConfiguration: !If
+        - NotifyBackupDelete
+        - TopicConfigurations:
+            - Event: "s3:ObjectRemoved:DeleteMarkerCreated"
+              Topic: !Ref BackupDeleteTopicArn
+              Filter:
+                S3Key:
+                  Rules:
+                    - { Name: prefix, Value: backups/ }
+        - !Ref AWS::NoValue
+      LifecycleConfiguration:
+        Rules:
+          - Id: luanti-r4-backup-lifecycle
+            Status: Enabled
+            Prefix: backups/
+            ObjectSizeGreaterThan: "1048576"
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+      Tags:
+        - { Key: Project, Value: luanti-game }
+        - { Key: Name, Value: luanti-game-backup }
+
+  # ---------- T10: public read-only media ----------
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref MediaBucketName
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        # Public read is granted by the bucket policy below, to media/* only.
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+      Tags:
+        - { Key: Project, Value: luanti-game }
+        - { Key: Name, Value: !Ref MediaBucketName }
+
+  MediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket: !Ref MediaBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowPublicMediaReadOverHTTPS
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "arn:${AWS::Partition}:s3:::${MediaBucketName}/media/*"
+            Condition:
+              Bool: { "aws:SecureTransport": "true" }
+
+  # ---------- T09: EBS snapshots ----------
+  SnapshotPolicy:
+    Type: AWS::DLM::LifecyclePolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: luanti-r4-ebs-snapshot-policy
+      State: ENABLED
+      ExecutionRoleArn: !Ref SnapshotRoleArn
+      PolicyDetails:
+        PolicyType: EBS_SNAPSHOT_MANAGEMENT
+        ResourceTypes: [VOLUME]
+        TargetTags:
+          - { Key: Name, Value: !Ref VolumeNameTag }
+        Schedules:
+          - Name: luanti-daily-snapshot
+            CopyTags: true
+            CreateRule:
+              Location: CLOUD
+              Interval: 24
+              IntervalUnit: HOURS
+              Times: ["09:00"] # UTC, 17:00 in Taipei
+            RetainRule:
+              Count: 7
+          # Added next to the daily schedule, so the 7 daily snapshots are kept.
+          - Name: luanti-hourly-snapshot
+            CopyTags: true
+            CreateRule:
+              Location: CLOUD
+              Interval: 1
+              IntervalUnit: HOURS
+              Times: [!Ref HourlySnapshotStart]
+            RetainRule:
+              Count: !Ref HourlySnapshotCount
+
+Outputs:
+  BackupBucketName:
+    Value: !Ref BackupBucket
+  MediaBucketName:
+    Value: !Ref MediaBucket
+  SnapshotPolicyId:
+    Value: !Ref SnapshotPolicy

@@ -1,0 +1,43 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListWorldBackups",
+      "Effect": "Allow",
+      "Action": "s3:ListBucketVersions",
+      "Resource": "arn:aws:s3:::<BACKUP_BUCKET>",
+      "Condition": {
+        "StringLike": { "s3:prefix": "backups/*" },
+        "DateLessThan": { "aws:CurrentTime": "<EXPIRES_AT_UTC>" }
+      }
+    },
+    {
+      "Sid": "ReadWorldBackups",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::<BACKUP_BUCKET>/backups/*",
+      "Condition": { "DateLessThan": { "aws:CurrentTime": "<EXPIRES_AT_UTC>" } }
+    },
+    {
+      "Sid": "RunRestoreOnGameHost",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": [
+        "arn:aws:ec2:ap-southeast-2:<ACCOUNT_ID>:instance/<INSTANCE_ID>",
+        "arn:aws:ssm:ap-southeast-2::document/AWS-RunShellScript"
+      ],
+      "Condition": { "DateLessThan": { "aws:CurrentTime": "<EXPIRES_AT_UTC>" } }
+    },
+    {
+      "Sid": "FindHostAndReadResult",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetCommandInvocation",
+        "ec2:DescribeInstances",
+        "cloudformation:DescribeStacks"
+      ],
+      "Resource": "*",
+      "Condition": { "DateLessThan": { "aws:CurrentTime": "<EXPIRES_AT_UTC>" } }
+    }
+  ]
+}
