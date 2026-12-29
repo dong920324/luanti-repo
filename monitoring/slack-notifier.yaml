@@ -1,0 +1,212 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  R5 SNS-to-Slack forwarder for Luanti alarms. Subscribes to the existing
+  luanti-alarms SNS topic and reads the Slack Incoming Webhook URL from
+  SSM Parameter Store (SecureString) at runtime.
+
+Parameters:
+  SnsTopicArn:
+    Type: String
+    Description: Existing SNS topic ARN (e.g. luanti-alarms in ap-southeast-2)
+  SlackWebhookParamName:
+    Type: String
+    Default: /luanti/r5/slack
+    AllowedPattern: "^/[A-Za-z0-9_./-]+$"
+    ConstraintDescription: Parameter name must start with / (e.g. /luanti/r5/slack)
+    Description: >-
+      SSM Parameter Store SecureString name storing the Slack Incoming Webhook URL.
+      Create the parameter before enabling notifications; never commit the URL to git.
+  SkipAlarms:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional comma-separated CloudWatch alarm names already handled by another notifier
+      (e.g. luanti-server-heartbeat,luanti-memory-high) to avoid duplicate Slack posts.
+
+Resources:
+  NotifierLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-slack-notifier"
+      RetentionInDays: 7
+
+  NotifierRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ReadSlackWebhookParam
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssm:GetParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SlackWebhookParamName}"
+
+  NotifierFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: NotifierLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-slack-notifier"
+      Description: Forward SNS alarm notifications to Slack using SSM SecureString webhook
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 10
+      MemorySize: 128
+      Role: !GetAtt NotifierRole.Arn
+      Environment:
+        Variables:
+          WEBHOOK_PARAM: !Ref SlackWebhookParamName
+          SKIP_ALARMS: !Ref SkipAlarms
+      Code:
+        ZipFile: |
+          import json
+          import os
+          import re
+          import urllib.request
+          from datetime import datetime, timedelta, timezone
+
+          TW = timezone(timedelta(hours=8))
+          WEBHOOK_RE = re.compile(
+              r"^https://hooks\.slack\.com/services/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$"
+          )
+          STATE_LABEL = {
+              "ALARM": "🚨 告警觸發 (ALARM)",
+              "OK": "✅ 已恢復正常 (OK)",
+              "INSUFFICIENT_DATA": "⚠️ 資料不足 (INSUFFICIENT_DATA)",
+          }
+
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+
+
+          def to_tw_time(raw_ts):
+              if not raw_ts:
+                  return "未知時間"
+              try:
+                  cleaned = raw_ts.replace("Z", "+00:00")
+                  if re.search(r"[+-]\d{4}$", cleaned):
+                      cleaned = cleaned[:-2] + ":" + cleaned[-2:]
+                  dt = datetime.fromisoformat(cleaned).astimezone(TW)
+                  return dt.strftime("%Y-%m-%d %H:%M:%S (UTC+8)")
+              except Exception:
+                  return str(raw_ts)
+
+
+          def format_sns_record(sns):
+              subject = sns.get("Subject") or "AWS SNS 通知"
+              raw_msg = sns.get("Message") or ""
+              try:
+                  data = json.loads(raw_msg)
+              except Exception:
+                  data = None
+
+              if isinstance(data, dict) and "AlarmName" in data:
+                  state = data.get("NewStateValue", "UNKNOWN")
+                  old_state = data.get("OldStateValue", "UNKNOWN")
+                  title = STATE_LABEL.get(state, state)
+                  alarm_name = data.get("AlarmName", "unknown-alarm")
+                  desc = data.get("AlarmDescription") or ""
+                  reason = data.get("NewStateReason") or ""
+                  when = to_tw_time(data.get("StateChangeTime"))
+                  lines = [
+                      f"*{title}*",
+                      f"• 告警名稱：`{alarm_name}`",
+                      f"• 狀態變化：`{old_state}` → `{state}`",
+                      f"• 時間：{when}",
+                  ]
+                  if desc:
+                      lines.append(f"• 說明：{desc}")
+                  if reason:
+                      lines.append(f"• 原因：{reason[:400]}")
+                  return "\n".join(lines)
+
+              when = to_tw_time(sns.get("Timestamp"))
+              return f"*🔔 {subject}*\n• 時間：{when}\n• 內容：{raw_msg[:600]}"
+
+
+          def post_slack(webhook_url, text):
+              if not WEBHOOK_RE.fullmatch(webhook_url):
+                  raise ValueError("Invalid Slack webhook URL format in SSM parameter")
+              body = json.dumps({"text": text, "unfurl_links": False}).encode("utf-8")
+              req = urllib.request.Request(
+                  webhook_url,
+                  data=body,
+                  headers={"Content-Type": "application/json"},
+                  method="POST",
+              )
+              opener = urllib.request.build_opener(NoRedirect())
+              with opener.open(req, timeout=5) as resp:
+                  return resp.status
+
+
+          def should_skip(sns, skip_set):
+              if not skip_set:
+                  return False
+              try:
+                  data = json.loads(sns.get("Message") or "")
+              except Exception:
+                  return False
+              return isinstance(data, dict) and data.get("AlarmName") in skip_set
+
+
+          def handler(event, context):
+              import boto3
+
+              param_name = os.environ["WEBHOOK_PARAM"]
+              skip_set = {
+                  x.strip() for x in os.environ.get("SKIP_ALARMS", "").split(",") if x.strip()
+              }
+              ssm = boto3.client("ssm")
+              webhook_url = ssm.get_parameter(
+                  Name=param_name, WithDecryption=True
+              )["Parameter"]["Value"].strip()
+
+              sent = 0
+              skipped = 0
+              for record in event.get("Records", []):
+                  sns = record.get("Sns")
+                  if not sns:
+                      continue
+                  if should_skip(sns, skip_set):
+                      skipped += 1
+                      continue
+                  text = format_sns_record(sns)
+                  post_slack(webhook_url, text)
+                  sent += 1
+              return {"sent": sent, "skipped": skipped}
+
+  AllowSnsInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref NotifierFunction
+      Action: lambda:InvokeFunction
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref SnsTopicArn
+
+  SnsSlackSubscription:
+    Type: AWS::SNS::Subscription
+    DependsOn: AllowSnsInvoke
+    Properties:
+      TopicArn: !Ref SnsTopicArn
+      Protocol: lambda
+      Endpoint: !GetAtt NotifierFunction.Arn
+
+Outputs:
+  FunctionName:
+    Description: Lambda function name forwarding SNS alarms to Slack
+    Value: !Ref NotifierFunction
+  WebhookParameterName:
+    Description: SSM SecureString parameter read by the Lambda
+    Value: !Ref SlackWebhookParamName

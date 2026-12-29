@@ -1,0 +1,54 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  R5 root filesystem disk utilization alarm (luanti-disk-high) for Luanti EC2 host.
+  Sends ALARM and OK notifications to the existing luanti-alarms SNS topic only
+  (no automated stop/reboot actions).
+
+Parameters:
+  InstanceId:
+    Type: String
+    Description: Target Luanti EC2 InstanceId (enter at deploy time; never commit real ID)
+  SnsTopicArn:
+    Type: String
+    Description: Existing SNS topic ARN (luanti-alarms)
+  DiskThreshold:
+    Type: Number
+    Default: 80
+    MinValue: 50
+    MaxValue: 95
+    Description: Root filesystem disk_used_percent threshold (default 80%)
+
+Resources:
+  LuantiDiskHighAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: luanti-disk-high
+      AlarmDescription: >-
+        R5: root filesystem disk_used_percent >= threshold (1/1 x 60s),
+        missing data is not breaching; SNS notification only.
+      Namespace: CWAgent
+      MetricName: disk_used_percent
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref InstanceId
+        - Name: path
+          Value: "/"
+        - Name: fstype
+          Value: xfs
+      Statistic: Average
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: !Ref DiskThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      ActionsEnabled: true
+      AlarmActions:
+        - !Ref SnsTopicArn
+      OKActions:
+        - !Ref SnsTopicArn
+
+Outputs:
+  AlarmName:
+    Description: Created CloudWatch Alarm name
+    Value: !Ref LuantiDiskHighAlarm
