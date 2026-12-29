@@ -10,18 +10,28 @@ export AWS_DEFAULT_REGION=ap-southeast-2
 export AWS_PAGER=""
 
 # ---- 設定（不寫帳號 ID，執行時自動抓）----
-SG_ID="${SG_ID:-sg-0842e796fe56feb87}"          # luanti-game-sg
 NACL_ID="${NACL_ID:-acl-07c6897698efd2fdc}"     # 預設 VPC 的 NACL
 GAME_PORT="${GAME_PORT:-30000}"
 STACK="${STACK:-r3-network}"
 TEMPLATE="${TEMPLATE:-../config/r3-network.yaml}"
-FLOW_LOG_GROUP="${FLOW_LOG_GROUP:-luanti-vpc-flowlogs}"
-SAFE_PREFIX="${SAFE_PREFIX:-111.249.}"          # 自己人的 IP 開頭，不准封鎖
+# 自己人的 IP 開頭不寫在 repo 裡（repo 是公開的）：執行 block_ip 時才問，
+# 或事先在 CloudShell 執行 export SAFE_PREFIX=你們的IP開頭
+SAFE_PREFIX="${SAFE_PREFIX:-}"
 
 now() { TZ=Asia/Taipei date '+%F %T'; }
 
+# 從 r3-network 堆疊的 Outputs 讀值，安全群組重建後也不會查錯
+stack_output() {
+  aws cloudformation describe-stacks --stack-name "$STACK" \
+    --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text 2>/dev/null || true
+}
+SG_ID="${SG_ID:-$(stack_output GameSecurityGroupId)}"
+FLOW_LOG_GROUP="${FLOW_LOG_GROUP:-$(stack_output FlowLogGroupName)}"
+need_sg() { [ -n "$SG_ID" ] && [ "$SG_ID" != "None" ] || { echo "找不到堆疊 $STACK 的 GameSecurityGroupId，請先部署，或用 SG_ID=sg-xxx 指定"; exit 1; }; }
+
 # ---------- E3：檢查遊戲埠規則還在不在 ----------
 check() {
+  need_sg
   echo "[$(now)] 檢查 $SG_ID 的傳入規則"
   local n
   n=$(aws ec2 describe-security-group-rules \
@@ -38,6 +48,7 @@ check() {
 
 # ---------- E3：把遊戲埠規則加回去 ----------
 restore() {
+  need_sg
   echo "[$(now)] 把 UDP $GAME_PORT 加回 $SG_ID"
   aws ec2 authorize-security-group-ingress --group-id "$SG_ID" \
     --ip-permissions "IpProtocol=udp,FromPort=$GAME_PORT,ToPort=$GAME_PORT,IpRanges=[{CidrIp=0.0.0.0/0,Description='Luanti players'}]" \
@@ -68,14 +79,19 @@ find_ip() {
   echo "來源 IP            hits"
   aws logs get-query-results --query-id "$qid" --output json \
     | jq -r '.results[] | map({(.field): .value}) | add | "\(.srcAddr)\t\(.hits)"'
-  echo "提醒：$SAFE_PREFIX 開頭是自己人，不要封鎖"
+  echo "提醒：自己人的 IP 不要封鎖，封鎖前先比對組員的 IP"
 }
 
 # ---------- E6：用 NACL 封鎖 IP（規則編號要小於 100）----------
 block_ip() {
   local rule="${1:?要給規則編號，例如 50}" cidr="${2:?要給 IP，例如 3.25.10.8/32}"
   if [ "$rule" -ge 100 ]; then echo "規則編號要小於 100"; return 1; fi
-  case "$cidr" in "$SAFE_PREFIX"*) echo "這是自己人的 IP，不封鎖"; return 1;; esac
+  if [ -z "$SAFE_PREFIX" ]; then
+    read -r -p "自己人的 IP 開頭（例如 a.b.，不封鎖這段；直接 Enter 跳過檢查）：" SAFE_PREFIX
+  fi
+  if [ -n "$SAFE_PREFIX" ]; then
+    case "$cidr" in "$SAFE_PREFIX"*) echo "這是自己人的 IP，不封鎖"; return 1;; esac
+  fi
   echo "[$(now)] NACL 規則 $rule：拒絕 $cidr"
   aws ec2 create-network-acl-entry --network-acl-id "$NACL_ID" --ingress \
     --rule-number "$rule" --protocol -1 --cidr-block "$cidr" --rule-action deny
