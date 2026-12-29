@@ -394,7 +394,8 @@ sudo bash -n /usr/local/sbin/luanti-r4-world-backup.sh
 | 類別 | 文件 |
 |---|---|
 | 任務詳情 | [T07 IAM](T07-IAM.md) · [T08 世界備份](T08-S3-backup.md) · [T09 快照](T09-EBS-snapshot.md) · [T10 媒體](T10-remote-media.md) · [T11 Lifecycle](T11-lifecycle.md) |
-| 復原操作 | [E4／E5 Runbook](E4-E5-recovery.md) |
+| 復原操作 | [E4／E5 Runbook](E4-E5-recovery.md) · [E5 世界還原手冊](restore-e5-guide.md)（腳本尚未在 AWS 執行） |
+| CloudFormation | [沿用現有資源手冊](ADOPT.md)（2026-12-29 已匯入，範本在 `cfn/`，腳本在 `scripts/`） |
 | 設定檔 | [config 說明](config/README.md)（實機轉錄的腳本與脫敏範本） |
 | 驗收證據 | [evidence 清單](evidence/README.md)（27 張公開候選審核圖，19 張黑框遮蔽） |
 

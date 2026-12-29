@@ -1,0 +1,9 @@
+[
+  {"ResourceType": "AWS::IAM::Role", "LogicalResourceId": "HostRole", "ResourceIdentifier": {"RoleName": "luanti-ec2-role"}},
+  {"ResourceType": "AWS::IAM::InstanceProfile", "LogicalResourceId": "HostInstanceProfile", "ResourceIdentifier": {"InstanceProfileName": "luanti-ec2-role"}},
+  {"ResourceType": "AWS::IAM::ManagedPolicy", "LogicalResourceId": "BackupWritePolicy", "ResourceIdentifier": {"PolicyArn": "<BACKUP_POLICY_ARN>"}},
+  {"ResourceType": "AWS::S3::Bucket", "LogicalResourceId": "BackupBucket", "ResourceIdentifier": {"BucketName": "<BACKUP_BUCKET>"}},
+  {"ResourceType": "AWS::S3::Bucket", "LogicalResourceId": "MediaBucket", "ResourceIdentifier": {"BucketName": "<MEDIA_BUCKET>"}},
+  {"ResourceType": "AWS::S3::BucketPolicy", "LogicalResourceId": "MediaBucketPolicy", "ResourceIdentifier": {"Bucket": "<MEDIA_BUCKET>"}},
+  {"ResourceType": "AWS::DLM::LifecyclePolicy", "LogicalResourceId": "SnapshotPolicy", "ResourceIdentifier": {"PolicyId": "<SNAPSHOT_POLICY_ID>"}}
+]
