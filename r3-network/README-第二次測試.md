@@ -40,10 +40,12 @@ bash r3-commands.sh drift                             # 4. 漂移偵測
 | 被連續攻擊 | 範本的 Lambda 會自動加回；備用：`bash r3-commands.sh watch_sg` |
 | 看 Lambda 有沒有修 | CloudWatch Logs → `/aws/lambda/luanti-game-sg-auto-restore`，找 `RESTORED` |
 | 查是誰刪的 | `bash r3-commands.sh who` |
-| E6 鬧場 | `bash r3-commands.sh find_ip 15` → `block_ip 50 x.x.x.x/32` |
+| E6 鬧場 | `bash r3-commands.sh find_ip 15`（查 `luanti-vpc-flowlogs-v2`）→ `block_ip 50 x.x.x.x/32` |
 | 擋錯了 | `bash r3-commands.sh unblock 50` |
 
-`block_ip` 會拒絕封鎖 `111.249.` 開頭的 IP（自己人）。
+`block_ip` 執行時會問「自己人的 IP 開頭」，符合的就拒絕封鎖。IP 開頭不寫進 repo（repo 是公開的），也可以先 `export SAFE_PREFIX=...`。
+
+`check`、`restore`、`find_ip` 會自動從 `r3-network` 堆疊的 Outputs 讀安全群組 ID 和 Flow Logs 日誌群組（`luanti-vpc-flowlogs-v2`），不用手動指定。
 
 ## AWS Config 規則（r3-config-rules.yaml）
 
@@ -66,7 +68,7 @@ bash r3-commands.sh drift                             # 4. 漂移偵測
 | 6 | 漂移偵測 | ✅ 自動加回後 `MODIFIED`（描述不同）→ 改回後 9 項全部 `IN_SYNC` | `evidence/R3v2-06`、`R3v2-07` |
 | 7 | 主機換掛新安全群組（15:00） | ✅ 換前規則比對一致；R2 15:02 測遊戲連線正常 | `evidence/R3v2-08` |
 | 8 | E6 NACL 封鎖與解除 | ✅ 測試 IP 封鎖成功；自己人 IP 拒絕封鎖；解除後回到原狀 | `evidence/R3v2-09` |
-| 9 | AWS Config 規則 | ⏳ 等 R6 開記錄器後部署 | |
+| 9 | AWS Config 規則（堆疊 `r3-config-rules`） | ✅ 兩條規則皆 COMPLIANT | `evidence/R3v2-10` |
 
 **改善前後：** 第一次測試 E3 第一次修復花 5 分鐘、全靠人工；現在規則被刪，Lambda 自動加回，不需要人動手。
 
