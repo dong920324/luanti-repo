@@ -15,7 +15,8 @@
 |---|---|---|
 | `GameSecurityGroup` | 傳入 UDP 30000；傳出 UDP 30000、HTTPS 443；不開 SSH | T06 |
 | `FlowLogGroup` + `FlowLogRole` + `VpcFlowLog` | 記錄所有連線，保留 7 天 | T20 |
-| `SgRevokeFastAlert` | 遊戲埠規則被刪，直接寄信 | E3 改善 |
+| `SgRevokeFastAlert` | 遊戲埠規則被刪除或修改：寄一行摘要（不含帳號 ID、金鑰 ID、來源 IP），並叫 Lambda 修復 | E3 改善 |
+| `SgAuthorizeCheck` | 有人新增規則：叫 Lambda 檢查，有多餘規則才通知（不自動刪） | E3 改善 |
 | `AutoRestoreFunction` + `AutoRestoreRole` | 規則被刪時，Lambda 自動把 UDP 30000 加回去；權限只能「加規則」到遊戲安全群組 | E3 自動修復 |
 
 **為什麼 NACL 沒有寫進範本：** 預設 VPC 的 NACL 是 AWS 自動建的，CloudFormation 不能接管。而且封鎖哪個 IP 要看當下的攻擊，所以改用指令 `block_ip` 處理（T21、E6）。
@@ -69,7 +70,30 @@ bash r3-commands.sh drift                             # 4. 漂移偵測
 | 7 | 主機換掛新安全群組（15:00） | ✅ 換前規則比對一致；R2 15:02 測遊戲連線正常 | `evidence/R3v2-08` |
 | 8 | E6 NACL 封鎖與解除 | ✅ 測試 IP 封鎖成功；自己人 IP 拒絕封鎖；解除後回到原狀 | `evidence/R3v2-09` |
 | 9 | AWS Config 規則（堆疊 `r3-config-rules`） | ✅ 兩條規則皆 COMPLIANT | `evidence/R3v2-10` |
+| 10 | 變更集：加入「修改規則」偵測 | ✅ 2 Add、4 Modify，安全群組不在清單內；R1 同意後執行 | `evidence/R3v2-11` |
+| 11 | 把 UDP 30000 改成 30001 | ✅ 6 秒後 Lambda 補回 UDP 30000，並通知多出的 30001 | `evidence/R3v2-12`、`R3v2-13` |
+| 12 | 多開一條規則（TCP 8080，測試用 IP） | ✅ Lambda 只通知、不刪除；測試後手動移除 | `evidence/R3v2-14`、`R3v2-15` |
+| 13 | 通知只送摘要（隱私修正） | ✅ 變更集 5 Modify，安全群組不在清單內；R1 同意後執行 | `evidence/R3v2-16`、`R3v2-17` |
 
-**改善前後：** 第一次測試 E3 第一次修復花 5 分鐘、全靠人工；現在規則被刪，Lambda 自動加回，不需要人動手。
+**已知小問題：** Lambda 補回規則時會再觸發一次檢查，同一件事可能收到 2 封通知。不影響修復，之後再修。
+
+**改善前後：** 第一次測試 E3 第一次修復花 5 分鐘、全靠人工；現在規則被刪或被改，Lambda 約 6 秒自動加回，不需要人動手。
+
+## 哪些放進 CloudFormation、哪些沒有
+
+| 任務 | 已加入的資源 |
+|---|---|
+| T06 安全群組 | 遊戲用安全群組（只開 UDP 30000） |
+| T20 Flow Logs | Flow Log、日誌群組、權限角色 |
+| E3 防火牆 | EventBridge 規則、Lambda 自動修復、權限 |
+| AWS Config | 2 條 Config 規則（`r3-config-rules`） |
+
+沒有加入的部分：
+- **T21 NACL 封鎖規則：** 要封誰是比賽當下才知道，用 `block_ip`／`unblock` 指令處理。
+- **E6 找 IP：** 事故時才執行的查詢，用 `find_ip` 指令。
+- **NACL 本身：** 預設 VPC 的 NACL，範本只引用。
+- **主機：** 由 R2 的堆疊 `r2-luanti-host` 管理。
+
+E6 是否封鎖由人判斷：連線多的不一定是鬧場，自動封鎖可能誤封正常玩家。
 
 **注意：** 主機的安全群組已寫進 R2 的範本 `r2-luanti-host`。R3 範本如果會重建 `GameSecurityGroup`，要先通知 R2。
