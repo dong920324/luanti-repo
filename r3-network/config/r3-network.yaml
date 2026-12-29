@@ -1,0 +1,327 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  R3 network - Luanti game security group, VPC Flow Logs and fast
+  EventBridge alert when the game port rule is deleted (E3).
+
+# ============================================================
+# 部署時要填的參數（不寫死帳號 ID，因為 repo 是公開的）
+# ============================================================
+Parameters:
+  ProjectName:
+    Type: String
+    Default: luanti-game
+    Description: Project tag and naming prefix
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC of the game server (the default VPC)
+  GamePort:
+    Type: Number
+    Default: 30000
+    Description: Luanti game port (UDP)
+  AlertTopicArn:
+    Type: String
+    Description: SNS topic for alerts (luanti-alarms, owned by R5)
+    AllowedPattern: "^arn:aws:sns:.+"
+  FlowLogGroupName:
+    Type: String
+    Default: luanti-vpc-flowlogs
+    Description: CloudWatch log group for VPC Flow Logs
+  FlowLogRetentionDays:
+    Type: Number
+    Default: 7
+    AllowedValues: [1, 3, 5, 7, 14, 30]
+    Description: Days to keep flow logs (short = cheaper)
+
+Resources:
+  # ----------------------------------------------------------
+  # T06 安全群組：只開遊戲埠，不開 SSH（管理改用 Session Manager）
+  # ----------------------------------------------------------
+  GameSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub "Luanti game port UDP ${GamePort} only"
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: udp
+          FromPort: !Ref GamePort
+          ToPort: !Ref GamePort
+          CidrIp: 0.0.0.0/0
+          Description: Luanti players
+      SecurityGroupEgress:
+        - IpProtocol: udp
+          FromPort: !Ref GamePort
+          ToPort: !Ref GamePort
+          CidrIp: 0.0.0.0/0
+          Description: Luanti players
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS for SSM, CloudWatch agent and S3 backup
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-sg"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: R3
+
+  # ----------------------------------------------------------
+  # T20 VPC Flow Logs：記錄所有連線，E6 用來找鬧場的來源 IP
+  # ----------------------------------------------------------
+  FlowLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Ref FlowLogGroupName
+      RetentionInDays: !Ref FlowLogRetentionDays
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: R3
+
+  # Flow Logs 要有權限才能寫進 CloudWatch Logs（部署時要勾 CAPABILITY_IAM）
+  FlowLogRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: vpc-flow-logs.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: write-flow-logs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                  - logs:DescribeLogGroups
+                  - logs:DescribeLogStreams
+                Resource: !GetAtt FlowLogGroup.Arn
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: R3
+
+  VpcFlowLog:
+    Type: AWS::EC2::FlowLog
+    Properties:
+      ResourceType: VPC
+      ResourceId: !Ref VpcId
+      TrafficType: ALL
+      MaxAggregationInterval: 60
+      LogDestinationType: cloud-watch-logs
+      LogGroupName: !Ref FlowLogGroup
+      DeliverLogsPermissionArn: !GetAtt FlowLogRole.Arn
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-flowlogs"
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: R3
+
+  # ----------------------------------------------------------
+  # E3 改善：遊戲埠規則被「刪除」或「修改」，1 分鐘內直接寄信，並叫 Lambda 檢查
+  # （ModifySecurityGroupRules 的參數格式不同，所以用 $or 兩種都比對）
+  # ----------------------------------------------------------
+  SgRevokeFastAlert:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "${ProjectName}-sg-revoke-fast"
+      Description: Alert when a game security group rule is deleted or modified
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.ec2
+        detail-type:
+          - AWS API Call via CloudTrail
+        detail:
+          eventName:
+            - RevokeSecurityGroupIngress
+            - ModifySecurityGroupRules
+          $or:
+            - requestParameters:
+                groupId:
+                  - !Ref GameSecurityGroup
+            - requestParameters:
+                ModifySecurityGroupRulesRequest:
+                  GroupId:
+                    - !Ref GameSecurityGroup
+      Targets:
+        # 只寄摘要：不寄原始事件（原始事件裡有帳號 ID、存取金鑰 ID、來源 IP）
+        - Id: alert-sns
+          Arn: !Ref AlertTopicArn
+          InputTransformer:
+            InputPathsMap:
+              time: $.detail.eventTime
+              action: $.detail.eventName
+              role: $.detail.userIdentity.sessionContext.sessionIssuer.userName
+            InputTemplate: !Sub '"[R3] Game security group ${GameSecurityGroup} changed: <action> by role <role> at <time> (UTC). Lambda will check and restore UDP ${GamePort}."'
+        - Id: auto-restore
+          Arn: !GetAtt AutoRestoreFunction.Arn
+
+  # 有人「新增」規則時只叫 Lambda 檢查（不直接寄信，避免 Lambda 自己補規則時重複通知）
+  # Lambda 發現多餘規則才會寄通知
+  SgAuthorizeCheck:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "${ProjectName}-sg-authorize-check"
+      Description: Let the Lambda check the game security group when a rule is added
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.ec2
+        detail-type:
+          - AWS API Call via CloudTrail
+        detail:
+          eventName:
+            - AuthorizeSecurityGroupIngress
+          requestParameters:
+            groupId:
+              - !Ref GameSecurityGroup
+      Targets:
+        - Id: auto-restore
+          Arn: !GetAtt AutoRestoreFunction.Arn
+
+  # ----------------------------------------------------------
+  # E3 自動修復：UDP 30000 不見或被改掉 → 補回；多餘的規則不刪，只寄通知給 R3
+  # ----------------------------------------------------------
+  AutoRestoreRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: restore-game-port-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # 只能「加規則」，而且只能加在遊戲安全群組上（沒有刪除權限）
+              - Effect: Allow
+                Action: ec2:AuthorizeSecurityGroupIngress
+                Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/${GameSecurityGroup.GroupId}"
+              - Effect: Allow
+                Action: ec2:DescribeSecurityGroupRules
+                Resource: "*"
+              # 發現多餘規則時寄通知
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref AlertTopicArn
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Owner
+          Value: R3
+
+  AutoRestoreFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${ProjectName}-sg-auto-restore"
+      Description: Re-add the Luanti game port rule if missing or changed; report extra rules (E3)
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 15
+      MemorySize: 128
+      Role: !GetAtt AutoRestoreRole.Arn
+      Environment:
+        Variables:
+          SG_ID: !GetAtt GameSecurityGroup.GroupId
+          GAME_PORT: !Ref GamePort
+          TOPIC_ARN: !Ref AlertTopicArn
+      Code:
+        ZipFile: |
+          import os, boto3
+          from botocore.exceptions import ClientError
+          ec2 = boto3.client("ec2")
+          sns = boto3.client("sns")
+          SG = os.environ["SG_ID"]
+          PORT = int(os.environ["GAME_PORT"])
+          TOPIC = os.environ["TOPIC_ARN"]
+
+          def is_game_rule(r):
+              return (r.get("IpProtocol") == "udp" and r.get("FromPort") == PORT
+                      and r.get("ToPort") == PORT and r.get("CidrIpv4") == "0.0.0.0/0")
+
+          def describe(r):
+              src = r.get("CidrIpv4") or r.get("CidrIpv6") or r.get("PrefixListId") or \
+                    (r.get("ReferencedGroupInfo") or {}).get("GroupId", "?")
+              return f'{r["SecurityGroupRuleId"]} {r.get("IpProtocol")} {r.get("FromPort")}-{r.get("ToPort")} from {src}'
+
+          def handler(event, context):
+              d = event.get("detail", {})
+              who = d.get("userIdentity", {}).get("sessionContext", {}).get("sessionIssuer", {}).get("userName") or d.get("userIdentity", {}).get("type", "unknown")
+              what = d.get("eventName", "manual")
+              rules = ec2.describe_security_group_rules(
+                  Filters=[{"Name": "group-id", "Values": [SG]}])["SecurityGroupRules"]
+              ingress = [r for r in rules if not r["IsEgress"]]
+              restored = False
+              if not any(is_game_rule(r) for r in ingress):
+                  try:
+                      ec2.authorize_security_group_ingress(GroupId=SG, IpPermissions=[{
+                          "IpProtocol": "udp", "FromPort": PORT, "ToPort": PORT,
+                          "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "Luanti players"}]}])
+                  except ClientError as e:
+                      if e.response["Error"]["Code"] != "InvalidPermission.Duplicate":
+                          raise
+                  restored = True
+                  print(f"RESTORED udp {PORT} on {SG}; {what} by {who}")
+              extra = [describe(r) for r in ingress if not is_game_rule(r)]
+              if extra:
+                  msg = (f"[R3 auto-check] {SG} has {len(extra)} extra inbound rule(s). "
+                         f"Not deleted automatically - R3 please check.\n" + "\n".join(extra) +
+                         f"\nTriggered by {what} ({who})")
+                  sns.publish(TopicArn=TOPIC, Subject="R3: extra security group rule found", Message=msg)
+                  print("EXTRA " + "; ".join(extra))
+              if not restored and not extra:
+                  print(f"OK nothing to do ({what} by {who})")
+              return {"restored": restored, "extra": extra}
+
+  AutoRestoreLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ProjectName}-sg-auto-restore"
+      RetentionInDays: 7
+
+  AutoRestorePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AutoRestoreFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SgRevokeFastAlert.Arn
+
+  AutoCheckPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AutoRestoreFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SgAuthorizeCheck.Arn
+
+Outputs:
+  GameSecurityGroupId:
+    Description: Attach this security group to the game server (R2)
+    Value: !Ref GameSecurityGroup
+  FlowLogGroupName:
+    Description: Log group for the E6-find-attack-IP query
+    Value: !Ref FlowLogGroup
+  FlowLogId:
+    Description: VPC Flow Log ID
+    Value: !Ref VpcFlowLog
+  SgRevokeFastAlertArn:
+    Description: EventBridge rule ARN
+    Value: !GetAtt SgRevokeFastAlert.Arn

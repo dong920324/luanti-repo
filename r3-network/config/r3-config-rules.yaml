@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  R3 network - AWS Config rules that check the Luanti game security group.
+  Needs the AWS Config recorder to be ON in this account and region first.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: luanti-game
+  GameSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: The game security group (Output of the r3-network stack)
+  GamePort:
+    Type: String
+    Default: "30000"
+    Description: The only UDP port allowed from 0.0.0.0/0
+
+Resources:
+  # 規則 1：對全世界開放的只能是遊戲埠 UDP 30000，多開別的埠就不合規
+  OnlyGamePortOpen:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: !Sub "${ProjectName}-sg-only-game-port"
+      Description: Security group may only open the game UDP port to 0.0.0.0/0
+      Scope:
+        ComplianceResourceTypes:
+          - AWS::EC2::SecurityGroup
+        ComplianceResourceId: !Ref GameSecurityGroupId
+      Source:
+        Owner: AWS
+        SourceIdentifier: VPC_SG_OPEN_ONLY_TO_AUTHORIZED_PORTS
+      InputParameters:
+        authorizedUdpPorts: !Ref GamePort
+
+  # 規則 2：不准開 SSH 22（T06 規定改用 Session Manager）
+  NoSshOpen:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: !Sub "${ProjectName}-sg-no-ssh"
+      Description: No security group may open SSH 22 to the internet
+      Scope:
+        ComplianceResourceTypes:
+          - AWS::EC2::SecurityGroup
+      Source:
+        Owner: AWS
+        SourceIdentifier: INCOMING_SSH_DISABLED
+
+Outputs:
+  OnlyGamePortRule:
+    Value: !Ref OnlyGamePortOpen
+  NoSshRule:
+    Value: !Ref NoSshOpen
