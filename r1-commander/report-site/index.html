@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>第 2 組測試前報告</title>
+<meta name="claude:search" content="第 2 組 Luanti 遊戲伺服器 AWS 維運賽的第二次測試前報告。內容有上次檢測結果、改進計畫、R1 到 R7 分工、和上次的做法差異。畫面是方塊遊戲風格，用一塊方塊代表一分鐘斷線。A pre-test report page with a block chart and tables.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17130f);--ink:light-dark(#241a12,#f3e9dd);--sky:light-dark(#9ad4f0,#14304a);--line:light-dark(#d9cbbb,#46392d);--soft:light-dark(#f4ebe0,#241c15);--hot:light-dark(#b83208,#ff8a55);--ok:light-dark(#2c6b1f,#8fd07a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.in{max-width:1160px;margin:auto;padding-inline:max(4vw,16px)}
+header{background:var(--sky);padding-top:clamp(24px,4vw,48px)}
+h1{font-size:clamp(32px,5vw,50px);font-weight:900;line-height:1.15;margin:6px 0 12px;max-width:17em;text-wrap:balance}
+h1 span{display:inline-block}
+h2{font-size:clamp(24px,3vw,32px);font-weight:900;line-height:1.25;margin:0 0 8px}
+p{margin:0 0 12px;max-width:44em}
+nav{display:flex;gap:8px;margin-top:16px}
+nav a{color:inherit;font-weight:700;padding:9px 14px;background:var(--bg);text-decoration:none;white-space:nowrap}
+nav a:hover{text-decoration:underline}a:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.scroll{overflow-x:auto}.scroll a{flex:none}
+#chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end;margin-top:22px}
+.col{text-align:center}.col b{display:block;font-size:clamp(18px,3vw,28px);font-weight:900;line-height:1.3}
+.col i{display:block;height:clamp(14px,1.9vw,21px);width:min(100%,130px);margin:auto;background:#d9481c;box-shadow:inset 0 3px #ff8a4d,inset 0 -3px #9c2c0b,inset 3px 0 #ee6533,inset -3px 0 #b43a12}
+.ground{background:#6b4527;border-top:14px solid #5da03a;color:#fff}
+.ground .in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-block:12px 18px;text-align:center;font-size:14px;line-height:1.45}
+.ground b{display:block;font-size:15px}
+section{padding-block:clamp(32px,4.5vw,60px)}section.alt{background:var(--soft)}
+table{border-collapse:collapse;width:100%;margin-top:14px}
+th,td{text-align:left;vertical-align:top;padding:11px 12px 11px 0;border-bottom:1px solid var(--line)}
+th{font-size:14px}td:first-child{font-weight:700}@media(min-width:601px){#d td:first-child{white-space:nowrap}}
+.speed div{border-top:8px solid #5da03a;padding-top:10px}.speed b{display:block;font-size:clamp(26px,4vw,40px);font-weight:900;line-height:1.2}
+.note{font-size:14px}
+footer{background:#6b4527;color:#fff;padding-block:22px;font-size:14px}
+@media(max-width:600px){.ground .in{font-size:13px;gap:8px}.ground b{font-size:13px}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 6.5em}.stack td::before{content:attr(data-l);float:left;width:6em;margin-left:-6.5em;font-weight:400;font-size:14px}}
+</style></head><body>
+<header><div class="in">
+<div>第 2 組｜Luanti 遊戲伺服器 AWS 維運賽｜2026/12/31 整理，R1</div>
+<h1><span>上次斷線約 35 分鐘，</span><span>這次讓系統自己發現、</span><span>自己修</span></h1>
+<p>上次的攻擊最後都有恢復，被刪的備份也都救回來了。但修復靠人工、發現靠人盯著看，所以慢。下圖一塊方塊代表玩家約 1 分鐘連不上。</p>
+<nav class="scroll" aria-label="章節"><a href="#last">上次結果</a><a href="#plan">改進計畫</a><a href="#team">分工</a><a href="#diff">做法差異</a></nav>
+<div id="chart" role="img" aria-label="玩家連不上的時間：第一輪約 14 分鐘，課堂示範約 4 分鐘，第二輪約 6 分鐘，第三輪約 11 分鐘"></div>
+</div>
+<div class="ground"><div class="in">
+<div><b>第一輪</b>14:08～14:28<br>第 1 組，6 次</div><div><b>課堂示範</b>14:47～14:51<br>2 次</div><div><b>第二輪</b>16:04～16:22<br>第 4 組，4 次</div><div><b>第三輪</b>16:35～16:57<br>第 3、4 組，23 次</div>
+</div></div></header>
+
+<section id="last"><div class="in"><h2>上次的檢測報告（12/24）</h2>
+<table class="stack"><thead><tr><th>時段</th><th>主要問題</th></tr></thead><tbody>
+<tr><td>第一輪</td><td>防火牆規則被刪 2 次，每次超過 4 分鐘才恢復</td></tr>
+<tr><td>課堂示範</td><td>灌記憶體、停機</td></tr>
+<tr><td>第二輪</td><td>遊戲程式被停掉，但主機顯示正常，告警沒響</td></tr>
+<tr><td>第三輪</td><td>兩組同時攻擊，有 10 次事後查紀錄才知道</td></tr></tbody></table>
+<p style="margin-top:16px"><b>有效的一步：</b>16:51 開啟停止保護後，16:57 的停機攻擊就被擋下。</p>
+</div></section>
+
+<section id="plan" class="alt"><div class="in"><h2>改進計畫：把人工處理改成自動</h2>
+<table class="stack"><thead><tr><th>上次的問題</th><th>怎麼改</th><th>負責</th></tr></thead><tbody id="p"></tbody></table>
+</div></section>
+
+<section id="team"><div class="in"><h2>分工：角色不變，各自改進自己的部分</h2>
+<table class="stack"><thead><tr><th>角色</th><th>負責</th><th>這次做的事</th><th>Issue</th></tr></thead><tbody id="t"></tbody></table>
+</div></section>
+
+<section id="diff" class="alt"><div class="in"><h2>這次和上次的做法差異</h2>
+<p>上次靠人看、人修；這次盡量讓系統自動發現、自動修，並把過程留下紀錄。</p>
+<table class="stack"><thead><tr><th>項目</th><th>上次（12/24）</th><th>這次（12/31）</th></tr></thead><tbody id="d"></tbody></table>
+</div></section>
+<footer><div class="in">資料來源：12/24 三輪事故報告、GitHub Issue #16～#24。</div></footer>
+<script>
+{
+const $=i=>document.getElementById(i);
+$('chart').innerHTML=[14,4,6,11].map(n=>`<div class="col"><b>約 ${n} 分</b>${'<i></i>'.repeat(n)}</div>`).join('');
+const fill=(id,rows)=>{const L=[...$(id).closest('table').rows[0].cells].map(c=>c.textContent);$(id).innerHTML=rows.map(r=>'<tr>'+r.map((c,i)=>`<td data-l="${L[i]}">${c}</td>`).join('')+'</tr>').join('')};
+document.querySelectorAll('#last tbody tr').forEach(r=>{r.cells[0].dataset.l='時段';r.cells[1].dataset.l='主要問題'});
+fill('p',[
+['防火牆規則被刪，要人工補回','改成自動補回','R3'],
+['主機可以被直接停機','測試前就開啟停止保護','R2'],
+['告警太慢或沒響','加快告警，並增加監控項目','R5'],
+['備份被刪，太晚才知道','縮短通知時間','R4、R5、R6'],
+['還原步驟靠人工','寫成還原指令','R4'],
+['遊戲程式被停掉，要人工重開','改成自動重開','R2'],
+['測試前靠人一頁一頁檢查','寫成一鍵檢查','R1']]);
+fill('t',[
+['R1 值班指揮','進度、預算、公告、報告','測試前一鍵檢查、預算範本、審核變更','#16～#19'],
+['R2 主機','主機、硬碟、固定 IP','把現有主機、硬碟和固定 IP 納入 CloudFormation','#21'],
+['R3 網路','防火牆、封鎖 IP','防火牆自動修復、AWS Config 規則、封鎖 IP 指令','#20'],
+['R4 備份','備份與還原','備份納入 CloudFormation、定時快照、還原指令','#22'],
+['R5 監控','監控與告警','告警接到 Slack、硬碟告警、加快告警','#23'],
+['R6 稽核','操作紀錄','開啟 AWS Config 記錄、整理查詢方式','#24'],
+['R7 攻擊手','攻擊別組','整理中','—']]);
+fill('d',[
+['工作溝通','主要在 LINE 群組講','每項工作開 GitHub Issue，寫明問題、負責人和驗收條件；用 Slack 協調，AI 也一起參與'],
+['資源管理','在 AWS 網頁手動設定','現有資源納入 CloudFormation，改之前先看變更清單'],
+['事故處理','靠人發現、人工修復','常見的問題自動修復，其他的寫成指令'],
+['設定紀錄','只有 CloudTrail，知道誰做了什麼','加上 AWS Config，還看得到設定改成什麼樣子'],
+['告警','只寄 Email','Email 加 Slack'],
+['備份還原','手動還原','還原步驟寫成指令'],
+['測試前檢查','一頁一頁看','一個指令檢查全部項目']]);
+}
+</script></body></html>
