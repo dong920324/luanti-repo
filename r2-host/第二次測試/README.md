@@ -15,8 +15,8 @@
 | 改完設定，要確認玩家還連得上 | 兩次匯入後都進遊戲測試 | 15:27、16:02 都正常 | [第一次](evidence/R2v2-01-game-after-import.png)、[第二次](evidence/R2v2-15-game-after-eip.png) |
 | 容器被停掉後不會自己啟動，12/24 手動處理花了 4 分鐘 | 主機每分鐘檢查一次，停了就自動啟動；存檔有缺或 R4 正在還原時不啟動 | 12/31 09:56 啟用，還沒有實際停容器測試 | [腳本](../config/luanti-autostart.sh) |
 | 主機重開後要確認遊戲有沒有起來 | 加上開機腳本（User Data），每次開機檢查主機並啟動遊戲 | 12/24 16:52 主機重開後，16:53 確認容器已自動啟動 | [腳本](../config/user-data-boot.txt)、[說明](../T04-開機自動上線.md) |
-| 記憶體只有約 913 MiB，沒有備用空間 | 加上 1 GB swap，並限制 Run Command 最多用半顆 vCPU | 12/24 16:00 確認生效 | 待補截圖 |
-| 主機可能被誤刪 | 開啟終止保護 | 12/29 15:52 確認生效 | 待補截圖 |
+| 記憶體只有約 913 MiB，沒有備用空間 | 加上 1 GB swap，並限制 Run Command 最多用半顆 vCPU | 12/24 16:00 確認生效 | [swap](evidence/R2v2-16-swap.jpg)、[CPU 上限](evidence/R2v2-17-cpu-limit.jpg)（12/31 查詢） |
+| 主機可能被誤刪 | 開啟終止保護 | 12/29 15:52 確認生效 | [保護設定](evidence/R2v2-18-stop-termination-protection.jpg)（12/31 查詢） |
 
 ## 文件
 
@@ -27,6 +27,6 @@
 | [`../config/luanti-import.yaml`](../config/luanti-import.yaml) | CloudFormation 範本 |
 | [`../config/user-data-boot.txt`](../config/user-data-boot.txt) | 開機腳本（User Data） |
 | [`../config/luanti-autostart.sh`](../config/luanti-autostart.sh)、[`.service`](../config/luanti-autostart.service)、[`.timer`](../config/luanti-autostart.timer) | 每分鐘檢查容器，停了就啟動 |
-| [`evidence/`](evidence/) | 截圖 `R2v2-01`～`R2v2-15` |
+| [`evidence/`](evidence/) | 截圖 `R2v2-01`～`R2v2-18` |
 
 <!-- 24in -->
