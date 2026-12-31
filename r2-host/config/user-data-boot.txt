@@ -1,0 +1,157 @@
+Content-Type: multipart/mixed; boundary="//"
+MIME-Version: 1.0
+
+--//
+Content-Type: text/cloud-config; charset="utf-8"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 8bit
+Content-Disposition: attachment; filename="cloud-config.txt"
+
+#cloud-config
+# 24in
+cloud_final_modules:
+  - [scripts-user, always]
+
+--//
+Content-Type: text/x-shellscript; charset="utf-8"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 8bit
+Content-Disposition: attachment; filename="userdata.txt"
+
+#!/bin/bash
+# 24in
+# 草稿：同一台 EC2 每次開機都執行，缺什麼補什麼，都在就只啟動容器
+# 執行紀錄：/var/log/cloud-init-output.log（cloud-init 會把中文變成亂碼，所以 log 訊息用英文）
+set -euo pipefail
+
+BASE=/opt/luanti
+WORLD=$BASE/data/.minetest/worlds/world
+GAME_COMMIT=9e895af6e9feb98332fa1a778001442f5669bc20
+CONF_URL=https://raw.githubusercontent.com/dong920324/luanti-repo/main/r2-host/config/minetest.conf
+
+log() { echo "[luanti-boot] $*"; }
+trap 'log "FAILED at line $LINENO, later steps did not run"' ERR
+
+# 存檔完整 = 這四個檔案都在，而且不是空檔
+world_ok() {
+  local f
+  for f in world.mt map.sqlite players.sqlite auth.sqlite; do
+    [ -s "$1/$f" ] || return 1
+  done
+}
+
+# 要補東西之前，先停下容器；Docker 沒在執行或容器不存在就略過
+stop_game() {
+  if systemctl is-active --quiet docker && docker container inspect luanti-server >/dev/null 2>&1; then
+    docker stop -t 60 luanti-server
+  fi
+}
+
+# swap：已在使用就不動；檔案還在就啟用；都不行才重建 1 GB
+fix_swap() {
+  grep -q '^/swapfile ' /proc/swaps && return 0
+  [ -s /swapfile ] && swapon /swapfile && return 0
+  rm -f /swapfile
+  dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none \
+    && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+}
+
+# 0. 主機防護：swap、開機自動啟用 swap、Run Command 的 CPU 上限
+#    這三項補不回來也不影響遊戲啟動，所以只記錄，不停止
+if grep -q '^/swapfile ' /proc/swaps; then
+  log "OK swap"
+elif log "MISSING swap, fixing"; fix_swap; then
+  log "FIXED swap"
+else
+  log "FAILED swap, continuing without it"
+fi
+
+if grep -q '^/swapfile[[:space:]]' /etc/fstab; then
+  log "OK fstab"
+else
+  log "MISSING fstab entry, adding"
+  echo '/swapfile none swap sw,nofail 0 0' >> /etc/fstab
+fi
+
+if [ "$(systemctl show amazon-ssm-agent.service -p CPUQuotaPerSecUSec --value)" = 500ms ]; then
+  log "OK cpu limit"
+else
+  log "MISSING cpu limit, adding"
+  systemctl set-property amazon-ssm-agent.service CPUQuota=50% || log "FAILED cpu limit, continuing without it"
+fi
+
+# 1. Docker：沒有才安裝
+if command -v docker >/dev/null; then
+  log "OK docker"
+else
+  log "MISSING docker, installing"
+  dnf install -y docker
+fi
+
+# 2. 下次開機 Docker 不自己啟動，改由這份腳本檢查完存檔才啟動（第 7 步）
+systemctl disable docker.service
+systemctl disable docker.socket || true
+
+# 3. 資料夾：已經有的不會變
+mkdir -p $BASE/{config,games,mods} $BASE/data/.minetest/worlds
+chown 30000:30000 $BASE/data $BASE/data/.minetest $BASE/data/.minetest/worlds
+
+# 4. 遊戲：沒有才下載。先下載到暫存位置，完整了才搬過去
+if [ ! -s $BASE/games/minetest_game/game.conf ]; then
+  log "MISSING game, downloading"
+  stop_game
+  command -v git >/dev/null || dnf install -y git
+  TMP=$(mktemp -d $BASE/tmp.XXXXXX)
+  git clone https://github.com/luanti-org/minetest_game.git "$TMP/minetest_game"
+  git -C "$TMP/minetest_game" checkout $GAME_COMMIT
+  rm -rf $BASE/games/minetest_game
+  mv "$TMP/minetest_game" $BASE/games/
+  rmdir "$TMP"
+else
+  log "OK game"
+fi
+
+# 5. 設定檔：沒有才下載
+if [ ! -s $BASE/config/minetest.conf ]; then
+  log "MISSING config, downloading"
+  stop_game
+  curl -fsSL --retry 3 -o $BASE/minetest.conf.tmp $CONF_URL
+  mv $BASE/minetest.conf.tmp $BASE/config/minetest.conf
+else
+  log "OK config"
+fi
+
+# 6. 世界存檔：只檢查，不還原、不覆蓋（還原由 R4 負責）
+#    不完整就不啟動遊戲，否則 Luanti 會自己開一個空世界
+if ! world_ok $WORLD; then
+  log "MISSING world, game NOT started, ask R4 to restore"
+  stop_game
+  exit 1
+fi
+log "OK world"
+
+# 7. 前面都通過才啟動 Docker；容器有就啟動（已在執行則不變），沒有才建立
+systemctl start docker
+if docker container inspect luanti-server >/dev/null 2>&1; then
+  log "OK container"
+  docker start luanti-server
+else
+  log "MISSING container, creating"
+  docker run -d \
+    --name luanti-server \
+    --restart unless-stopped \
+    --user minetest:minetest \
+    -p 30000:30000/udp \
+    -p 127.0.0.1:30000:30000/tcp \
+    -v $BASE/data:/var/lib/minetest \
+    -v $BASE/config:/etc/minetest:ro \
+    -v $BASE/games:/var/lib/minetest/.minetest/games:ro \
+    -v $BASE/mods:/var/lib/minetest/.minetest/mods:ro \
+    ghcr.io/luanti-org/luanti:5.18.1 \
+    --config /etc/minetest/minetest.conf \
+    --gameid minetest_game \
+    --worldname world
+fi
+
+log "done"
+--//--

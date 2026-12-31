@@ -244,6 +244,11 @@ aws cloudformation set-stack-policy --stack-name r2-luanti-host --stack-policy-b
 | 固定 IP | 不要改綁定的主機，玩家用這個 IP 連線 |
 | 映像檔、子網路 | 不要改，會變成換一台主機 |
 
+## 範本沒有納入的設定
+
+- **開機腳本（User Data）**：這次是匯入現有主機，寫進範本再更新會讓主機停機再開，所以沒有寫。內容另外放在 [`config/user-data-boot.txt`](../config/user-data-boot.txt)。
+- **硬碟「終止時保留」**：維持現狀。主機有終止保護，存檔每 5 分鐘備份、硬碟每小時快照，在這個 lab 中不構成安全風險。
+
 ## 待辦
 
 - [x] 固定 IP 納入堆疊（16:01 完成）
