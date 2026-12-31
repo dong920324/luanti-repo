@@ -51,11 +51,14 @@ fi
 
 # 4. 備份
 if ask "最新備份" aws s3api list-objects-v2 --bucket "$BUCKET" --prefix backups/ --query 'sort_by(Contents || `[]`, &LastModified)[-1].LastModified'; then
+  # 備份超過 1000 份時會分頁，每頁各回傳一個時間，只取最新的
+  OUT=$(echo "$OUT" | grep -v '^None$' | sort | tail -n 1)
   if [ -z "$OUT" ]; then warn "最新備份：沒有找到任何備份（找 R4）"
+  elif ! LAST=$(date -d "$OUT" +%s 2>/dev/null); then warn "最新備份：看不懂時間 $OUT，請人工確認"
   else
-    AGE=$(( ( $(date +%s) - $(date -d "$OUT" +%s) ) / 3600 ))
-    WHEN=$(TZ=CST-8 date -d "$OUT" '+%m/%d %H:%M')
-    if [ "$AGE" -le 24 ]; then ok "最新備份：$WHEN（$AGE 小時前）"; else warn "最新備份：$WHEN，已經 $AGE 小時沒有新備份（找 R4）"; fi
+    AGE=$(( ( $(date +%s) - LAST ) / 60 ))
+    WHEN=$(TZ=CST-8 date -d "@$LAST" '+%m/%d %H:%M')
+    if [ "$AGE" -le 30 ]; then ok "最新備份：$WHEN（$AGE 分鐘前）"; else warn "最新備份：$WHEN，已經 $AGE 分鐘沒有新備份（找 R4）"; fi
   fi
 fi
 if ask "備份版本控制" aws s3api get-bucket-versioning --bucket "$BUCKET" --query Status; then
