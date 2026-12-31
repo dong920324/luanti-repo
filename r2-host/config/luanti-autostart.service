@@ -1,0 +1,9 @@
+# 24in
+[Unit]
+Description=Start luanti-server container if it is stopped (R2)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/luanti-autostart.sh
+TimeoutStartSec=120
+Nice=10

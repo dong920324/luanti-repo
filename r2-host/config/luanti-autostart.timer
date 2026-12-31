@@ -1,0 +1,10 @@
+# 24in
+[Unit]
+Description=Check luanti-server container every minute (R2)
+
+[Timer]
+OnCalendar=*-*-* *:*:30
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

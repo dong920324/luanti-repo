@@ -32,5 +32,7 @@
 |---|---|
 | [`config/minetest.conf`](config/minetest.conf) | Luanti 伺服器設定：伺服器名稱、連接埠 30000、人數上限 30、玩家預設權限、Metrics 端點、材質下載位置 `remote_media`（T10，R4 的 S3 桶） |
 | [`config/luanti-import.yaml`](config/luanti-import.yaml) | CloudFormation 範本：現有主機、硬碟和固定 IP 的設定，堆疊 `r2-luanti-host` 使用 |
+| [`config/user-data-boot.txt`](config/user-data-boot.txt) | 開機腳本（User Data）：每次開機檢查主機和存檔，再啟動遊戲，說明見 [T04](T04-開機自動上線.md) |
+| [`config/luanti-autostart.sh`](config/luanti-autostart.sh)、[`.service`](config/luanti-autostart.service)、[`.timer`](config/luanti-autostart.timer) | 每分鐘檢查一次，容器或 Docker 停了就啟動 |
 
 <!-- 24in -->
