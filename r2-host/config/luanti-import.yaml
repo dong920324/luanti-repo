@@ -66,3 +66,19 @@ Resources:
           Value: luanti-server-ebs
         - Key: Project
           Value: luanti-game
+
+
+  # ========== 4. Existing fixed IP of the host ==========
+  GameIp:
+    Type: AWS::EC2::EIP
+    # Keep the address if the stack is deleted or the address is replaced
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref GameHost
+      Tags:
+        - Key: Name
+          Value: luanti-game-eip
+        - Key: Project
+          Value: luanti-game
