@@ -2,13 +2,12 @@
 # 24in
 # 由 luanti-autostart.timer 每分鐘執行一次：luanti-server（或 Docker）停了就啟動它
 # 不建立容器、不動存檔、不碰 luanti-server-old
-# 暫停：sudo touch /etc/luanti-autostart.pause    恢復：sudo rm /etc/luanti-autostart.pause
+# 維修時先停計時器：sudo systemctl stop luanti-autostart.timer    做完：sudo systemctl start luanti-autostart.timer
 # 紀錄：journalctl -u luanti-autostart.service（遊戲正常時不留訊息）
 set -uo pipefail
 
 NAME=luanti-server
 WORLD=/opt/luanti/data/.minetest/worlds/world
-PAUSE=/etc/luanti-autostart.pause
 # R4 的兩支還原腳本執行期間會鎖住這兩個檔案
 R4_LOCKS="/run/lock/luanti-r4-restore.lock /opt/luanti/restore-e5/lock"
 
@@ -33,12 +32,6 @@ else
     log "SKIP host just booted, boot script starts docker"
     exit 0
   fi
-fi
-
-# 2. 暫停開關
-if [ -e "$PAUSE" ]; then
-  log "SKIP paused by $PAUSE"
-  exit 0
 fi
 
 # 3. R4 正在還原就不動；沒有還原就握住鎖到啟動完成，避免還原在這時開始
